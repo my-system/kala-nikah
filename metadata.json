@@ -1,0 +1,6 @@
+{
+  "name": "KalaNikah — Studio Undangan Pernikahan Digital",
+  "description": "Studio undangan pernikahan digital mandiri untuk pasangan Indonesia dengan tema editorial, validator tautan anti-phishing, asisten penulis AI, dan pratinjau WhatsApp instan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

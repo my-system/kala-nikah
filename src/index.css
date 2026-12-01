@@ -1,0 +1,460 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', 'DM Serif Display', Georgia, serif;
+}
+
+.font-jakarta {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.font-cinzel {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.font-dmsans {
+  font-family: 'DM Sans', system-ui, sans-serif;
+}
+
+.font-dmserif {
+  font-family: 'DM Serif Display', Georgia, serif;
+}
+
+.font-script {
+  font-family: 'Great Vibes', cursive;
+}
+
+/* ==========================================================================
+   KalaNikah Theme Token Engine — 6 Indonesian Themes Scoped per [data-theme]
+   ========================================================================== */
+
+/* Theme 1: Minimalis Japandi */
+[data-theme="minimalis-japandi"] {
+  --inv-canvas: oklch(0.975 0.011 85);
+  --inv-surface: oklch(0.995 0.005 85);
+  --inv-ink: oklch(0.24 0.012 75);
+  --inv-ink-muted: oklch(0.49 0.015 75);
+  --inv-accent: oklch(0.41 0.068 158);
+  --inv-accent-contrast: oklch(0.985 0.006 90);
+  --inv-border: oklch(0.88 0.016 82);
+  --inv-font-display: 'Instrument Serif', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 18px;
+}
+
+[data-theme="minimalis-japandi"][data-palette="warm-oat"] {
+  --inv-canvas: oklch(0.968 0.016 78);
+  --inv-surface: oklch(0.992 0.008 78);
+  --inv-ink: oklch(0.26 0.02 65);
+  --inv-ink-muted: oklch(0.5 0.022 65);
+  --inv-accent: oklch(0.48 0.075 55);
+  --inv-accent-contrast: oklch(0.985 0.006 85);
+  --inv-border: oklch(0.87 0.02 74);
+}
+
+[data-theme="minimalis-japandi"][data-palette="charcoal-linen"] {
+  --inv-canvas: oklch(0.965 0.004 90);
+  --inv-surface: oklch(0.998 0.002 90);
+  --inv-ink: oklch(0.2 0.006 90);
+  --inv-ink-muted: oklch(0.46 0.008 90);
+  --inv-accent: oklch(0.27 0.01 85);
+  --inv-accent-contrast: oklch(0.98 0.004 90);
+  --inv-border: oklch(0.86 0.008 90);
+}
+
+[data-theme="minimalis-japandi"][data-palette="mist-slate"] {
+  --inv-canvas: oklch(0.972 0.008 235);
+  --inv-surface: oklch(0.996 0.004 235);
+  --inv-ink: oklch(0.25 0.018 245);
+  --inv-ink-muted: oklch(0.49 0.02 245);
+  --inv-accent: oklch(0.4 0.055 245);
+  --inv-accent-contrast: oklch(0.985 0.004 240);
+  --inv-border: oklch(0.88 0.014 235);
+}
+
+/* Theme 2: Keraton Jawa 2.5D */
+[data-theme="keraton-jawa-25d"] {
+  --inv-canvas: oklch(0.21 0.032 54);
+  --inv-surface: oklch(0.26 0.034 56);
+  --inv-ink: oklch(0.94 0.022 82);
+  --inv-ink-muted: oklch(0.77 0.032 76);
+  --inv-accent: oklch(0.75 0.115 80);
+  --inv-accent-contrast: oklch(0.19 0.03 52);
+  --inv-border: oklch(0.42 0.055 68);
+  --inv-font-display: 'Cinzel', Georgia, serif;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+  --inv-radius-card: 12px;
+}
+
+[data-theme="keraton-jawa-25d"][data-palette="kraton-ivory"] {
+  --inv-canvas: oklch(0.955 0.02 80);
+  --inv-surface: oklch(0.985 0.012 82);
+  --inv-ink: oklch(0.25 0.038 52);
+  --inv-ink-muted: oklch(0.46 0.038 56);
+  --inv-accent: oklch(0.48 0.095 62);
+  --inv-accent-contrast: oklch(0.98 0.01 82);
+  --inv-border: oklch(0.83 0.038 74);
+}
+
+[data-theme="keraton-jawa-25d"][data-palette="jati-tembaga"] {
+  --inv-canvas: oklch(0.24 0.038 42);
+  --inv-surface: oklch(0.29 0.04 44);
+  --inv-ink: oklch(0.94 0.02 74);
+  --inv-ink-muted: oklch(0.77 0.03 68);
+  --inv-accent: oklch(0.72 0.11 60);
+  --inv-accent-contrast: oklch(0.21 0.032 42);
+  --inv-border: oklch(0.44 0.055 52);
+}
+
+[data-theme="keraton-jawa-25d"][data-palette="malam-solo"] {
+  --inv-canvas: oklch(0.19 0.018 165);
+  --inv-surface: oklch(0.24 0.022 165);
+  --inv-ink: oklch(0.94 0.018 85);
+  --inv-ink-muted: oklch(0.76 0.026 85);
+  --inv-accent: oklch(0.77 0.115 82);
+  --inv-accent-contrast: oklch(0.18 0.02 160);
+  --inv-border: oklch(0.39 0.048 140);
+}
+
+/* Theme 3: Islami Syar'i Elegan */
+[data-theme="islami-syari"] {
+  --inv-canvas: oklch(0.968 0.014 95);
+  --inv-surface: oklch(0.994 0.008 95);
+  --inv-ink: oklch(0.24 0.038 164);
+  --inv-ink-muted: oklch(0.45 0.032 162);
+  --inv-accent: oklch(0.37 0.082 162);
+  --inv-accent-contrast: oklch(0.98 0.01 92);
+  --inv-border: oklch(0.84 0.028 110);
+  --inv-font-display: 'DM Serif Display', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 20px;
+}
+
+[data-theme="islami-syari"][data-palette="madinah-malam"] {
+  --inv-canvas: oklch(0.22 0.045 166);
+  --inv-surface: oklch(0.27 0.048 166);
+  --inv-ink: oklch(0.95 0.018 90);
+  --inv-ink-muted: oklch(0.78 0.026 95);
+  --inv-accent: oklch(0.76 0.1 84);
+  --inv-accent-contrast: oklch(0.2 0.04 166);
+  --inv-border: oklch(0.42 0.055 158);
+}
+
+[data-theme="islami-syari"][data-palette="zaitun-lembut"] {
+  --inv-canvas: oklch(0.968 0.016 112);
+  --inv-surface: oklch(0.994 0.008 112);
+  --inv-ink: oklch(0.26 0.035 128);
+  --inv-ink-muted: oklch(0.48 0.03 124);
+  --inv-accent: oklch(0.43 0.072 132);
+  --inv-accent-contrast: oklch(0.985 0.008 105);
+  --inv-border: oklch(0.85 0.028 116);
+}
+
+[data-theme="islami-syari"][data-palette="pasir-emas"] {
+  --inv-canvas: oklch(0.965 0.02 82);
+  --inv-surface: oklch(0.992 0.01 84);
+  --inv-ink: oklch(0.27 0.03 66);
+  --inv-ink-muted: oklch(0.48 0.028 70);
+  --inv-accent: oklch(0.5 0.09 72);
+  --inv-accent-contrast: oklch(0.985 0.008 86);
+  --inv-border: oklch(0.84 0.032 78);
+}
+
+/* Theme 4: Floral Garden 2.5D */
+[data-theme="floral-garden-25d"] {
+  --inv-canvas: oklch(0.974 0.012 128);
+  --inv-surface: oklch(0.996 0.005 120);
+  --inv-ink: oklch(0.25 0.03 148);
+  --inv-ink-muted: oklch(0.47 0.026 144);
+  --inv-accent: oklch(0.44 0.078 152);
+  --inv-accent-contrast: oklch(0.985 0.006 110);
+  --inv-border: oklch(0.86 0.024 132);
+  --inv-font-display: 'Great Vibes', cursive;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+  --inv-radius-card: 22px;
+}
+
+[data-theme="floral-garden-25d"][data-palette="garden-terracotta"] {
+  --inv-canvas: oklch(0.968 0.015 58);
+  --inv-surface: oklch(0.995 0.006 58);
+  --inv-ink: oklch(0.26 0.032 40);
+  --inv-ink-muted: oklch(0.49 0.028 45);
+  --inv-accent: oklch(0.5 0.092 38);
+  --inv-accent-contrast: oklch(0.985 0.006 60);
+  --inv-border: oklch(0.86 0.026 52);
+}
+
+[data-theme="floral-garden-25d"][data-palette="orchid-cream"] {
+  --inv-canvas: oklch(0.974 0.012 332);
+  --inv-surface: oklch(0.996 0.005 332);
+  --inv-ink: oklch(0.26 0.032 325);
+  --inv-ink-muted: oklch(0.48 0.028 325);
+  --inv-accent: oklch(0.45 0.075 326);
+  --inv-accent-contrast: oklch(0.985 0.006 330);
+  --inv-border: oklch(0.87 0.022 330);
+}
+
+[data-theme="floral-garden-25d"][data-palette="botanical-moss"] {
+  --inv-canvas: oklch(0.964 0.014 122);
+  --inv-surface: oklch(0.994 0.006 122);
+  --inv-ink: oklch(0.24 0.034 130);
+  --inv-ink-muted: oklch(0.46 0.028 128);
+  --inv-accent: oklch(0.42 0.074 134);
+  --inv-accent-contrast: oklch(0.985 0.006 120);
+  --inv-border: oklch(0.85 0.026 124);
+}
+
+/* Theme 5: Adat Minang Songket */
+[data-theme="adat-minang-emas"] {
+  --inv-canvas: oklch(0.21 0.056 18);
+  --inv-surface: oklch(0.26 0.062 18);
+  --inv-ink: oklch(0.95 0.018 76);
+  --inv-ink-muted: oklch(0.79 0.028 68);
+  --inv-accent: oklch(0.78 0.125 82);
+  --inv-accent-contrast: oklch(0.2 0.045 18);
+  --inv-border: oklch(0.45 0.07 42);
+  --inv-font-display: 'Cinzel', Georgia, serif;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+  --inv-radius-card: 14px;
+}
+
+[data-theme="adat-minang-emas"][data-palette="padang-gading"] {
+  --inv-canvas: oklch(0.964 0.016 74);
+  --inv-surface: oklch(0.994 0.008 74);
+  --inv-ink: oklch(0.24 0.048 18);
+  --inv-ink-muted: oklch(0.46 0.036 24);
+  --inv-accent: oklch(0.43 0.135 20);
+  --inv-accent-contrast: oklch(0.985 0.008 80);
+  --inv-border: oklch(0.84 0.036 62);
+}
+
+[data-theme="adat-minang-emas"][data-palette="emas-hitam"] {
+  --inv-canvas: oklch(0.18 0.01 70);
+  --inv-surface: oklch(0.23 0.014 70);
+  --inv-ink: oklch(0.95 0.016 84);
+  --inv-ink-muted: oklch(0.76 0.022 80);
+  --inv-accent: oklch(0.79 0.12 82);
+  --inv-accent-contrast: oklch(0.18 0.012 70);
+  --inv-border: oklch(0.42 0.045 78);
+}
+
+[data-theme="adat-minang-emas"][data-palette="nilam-tembaga"] {
+  --inv-canvas: oklch(0.21 0.032 258);
+  --inv-surface: oklch(0.26 0.036 258);
+  --inv-ink: oklch(0.95 0.014 86);
+  --inv-ink-muted: oklch(0.78 0.022 250);
+  --inv-accent: oklch(0.77 0.11 78);
+  --inv-accent-contrast: oklch(0.2 0.03 258);
+  --inv-border: oklch(0.42 0.048 252);
+}
+
+/* Theme 6: Exclusive 3D Royal */
+[data-theme="exclusive-3d-royal"] {
+  --inv-canvas: oklch(0.18 0.012 260);
+  --inv-surface: oklch(0.23 0.016 260);
+  --inv-ink: oklch(0.95 0.014 84);
+  --inv-ink-muted: oklch(0.77 0.02 82);
+  --inv-accent: oklch(0.78 0.105 82);
+  --inv-accent-contrast: oklch(0.17 0.014 260);
+  --inv-border: oklch(0.44 0.055 82);
+  --inv-font-display: 'Cinzel', Georgia, serif;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+  --inv-radius-card: 16px;
+}
+
+[data-theme="exclusive-3d-royal"][data-palette="royal-pearl"] {
+  --inv-canvas: oklch(0.968 0.014 82);
+  --inv-surface: oklch(0.996 0.006 84);
+  --inv-ink: oklch(0.22 0.018 70);
+  --inv-ink-muted: oklch(0.47 0.022 72);
+  --inv-accent: oklch(0.5 0.095 76);
+  --inv-accent-contrast: oklch(0.985 0.006 84);
+  --inv-border: oklch(0.84 0.036 80);
+}
+
+[data-theme="exclusive-3d-royal"][data-palette="emerald-ballroom"] {
+  --inv-canvas: oklch(0.2 0.035 166);
+  --inv-surface: oklch(0.25 0.04 166);
+  --inv-ink: oklch(0.95 0.014 86);
+  --inv-ink-muted: oklch(0.78 0.022 140);
+  --inv-accent: oklch(0.78 0.108 82);
+  --inv-accent-contrast: oklch(0.18 0.034 166);
+  --inv-border: oklch(0.42 0.052 150);
+}
+
+[data-theme="exclusive-3d-royal"][data-palette="midnight-velvet"] {
+  --inv-canvas: oklch(0.2 0.038 268);
+  --inv-surface: oklch(0.25 0.042 268);
+  --inv-ink: oklch(0.95 0.012 86);
+  --inv-ink-muted: oklch(0.78 0.024 260);
+  --inv-accent: oklch(0.79 0.105 84);
+  --inv-accent-contrast: oklch(0.18 0.036 268);
+  --inv-border: oklch(0.43 0.052 262);
+}
+
+/* Font pairing overrides */
+[data-font-pair="editorial-serif"] {
+  --inv-font-display: 'Instrument Serif', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+[data-font-pair="keraton-classic"] {
+  --inv-font-display: 'Cinzel', Georgia, serif;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+}
+
+[data-font-pair="syari-serif"] {
+  --inv-font-display: 'DM Serif Display', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+[data-font-pair="romantic-script"] {
+  --inv-font-display: 'Great Vibes', cursive;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+}
+
+/* Theme Motion Profiles & Scroll Choreography */
+@keyframes invFadeCalm {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes invGateLeft {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes invGateRight {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes invSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes invFloatDrift {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.72;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(18px, 140px, 0) rotate(28deg);
+    opacity: 0;
+  }
+}
+
+@keyframes invGoldShimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.animate-fade-calm {
+  animation: invFadeCalm 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-gate-left {
+  animation: invGateLeft 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-gate-right {
+  animation: invGateRight 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-spin-disc {
+  animation: invSpinSlow 7s linear infinite;
+}
+
+.animate-float-particle {
+  animation: invFloatDrift 8.5s ease-in-out infinite;
+}
+
+.royal-3d-stage {
+  perspective: 920px;
+}
+
+.royal-3d-card {
+  transform-style: preserve-3d;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.royal-gold-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 232, 179, 0.24),
+    transparent
+  );
+  animation: invGoldShimmer 5.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-calm,
+  .animate-gate-left,
+  .animate-gate-right,
+  .animate-spin-disc,
+  .animate-float-particle,
+  .royal-gold-shimmer::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .royal-3d-card {
+    transform: none !important;
+  }
+}
