@@ -3,6 +3,10 @@ import type { FontPairId, MusicTrackId, ThemeId, ThemeManifest, TierId } from '.
 export const ASSET_IMAGES = {
   coverJapandi: '/src/assets/images/wedding_cover_japandi_1796117123138.jpg',
   coverKeraton: '/src/assets/images/wedding_cover_keraton_1796117122754.jpg',
+  coverFloral: '/src/assets/images/wedding_cover_floral_1796140937055.jpg',
+  coverMinang: '/src/assets/images/wedding_cover_minang_1796140934726.jpg',
+  coverRoyal3d: '/src/assets/images/wedding_cover_royal3d_1796140936938.jpg',
+  editorialFlatlay: '/src/assets/images/wedding_editorial_flatlay_1796140938917.jpg',
   portraitGroom: '/src/assets/images/wedding_portrait_groom_1796117123961.jpg',
   portraitBride: '/src/assets/images/wedding_portrait_bride_1796117124054.jpg',
   galleryVenue: '/src/assets/images/wedding_gallery_venue_1796117124813.jpg',
@@ -97,7 +101,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'eucalyptus-blush',
     defaultFontPairId: 'romantic-script',
     defaultMusicTrackId: 'dawai-akustik',
-    previewImage: ASSET_IMAGES.galleryVenue,
+    previewImage: ASSET_IMAGES.coverFloral,
     palettes: [
       { id: 'eucalyptus-blush', name: 'Eukaliptus & Mawar', swatches: ['#F7F8F4', '#3C6A54', '#23332B'] },
       { id: 'garden-terracotta', name: 'Taman & Senja', swatches: ['#FAF5F0', '#965A42', '#35251E'] },
@@ -121,7 +125,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'marun-songket',
     defaultFontPairId: 'keraton-classic',
     defaultMusicTrackId: 'gamelan-lembut',
-    previewImage: ASSET_IMAGES.coverKeraton,
+    previewImage: ASSET_IMAGES.coverMinang,
     palettes: [
       { id: 'marun-songket', name: 'Marun & Songket', swatches: ['#2E1216', '#D4AA56', '#F8EFE3'] },
       { id: 'padang-gading', name: 'Gading Minang', swatches: ['#FAF3EB', '#8A2431', '#311519'] },
@@ -146,7 +150,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'champagne-noir',
     defaultFontPairId: 'keraton-classic',
     defaultMusicTrackId: 'piano-senja',
-    previewImage: ASSET_IMAGES.coverJapandi,
+    previewImage: ASSET_IMAGES.coverRoyal3d,
     palettes: [
       { id: 'champagne-noir', name: 'Champagne & Noir', swatches: ['#17191C', '#D4B270', '#F5F0E6'] },
       { id: 'royal-pearl', name: 'Mutiara & Emas', swatches: ['#F8F5EE', '#8C6B32', '#231F1A'] },

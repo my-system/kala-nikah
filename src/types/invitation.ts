@@ -145,6 +145,7 @@ export interface RsvpWishesData {
 }
 
 export interface InvitationData {
+  schemaVersion: number;
   themeId: ThemeId;
   paletteId: string;
   customPalette?: CustomColorPalette | null;

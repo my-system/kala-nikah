@@ -132,7 +132,8 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   const autosaveTimerRef = useRef<number | null>(null);
   const currentDraft = history.present;
-  const activeThemeManifest = THEME_MANIFESTS[currentDraft.themeId];
+  const activeThemeManifest =
+    THEME_MANIFESTS[currentDraft.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
 
   // Sync external project replacement (e.g. fresh onboarding)
   useEffect(() => {
@@ -141,6 +142,12 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
+
+  // Sync audio preview state with global audio engine (e.g. visibilitychange auto-pause)
+  useEffect(() => {
+    setPreviewingAudio(weddingAudio.isPlaying());
+    return weddingAudio.subscribe(setPreviewingAudio);
+  }, []);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -214,11 +221,11 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   };
 
   const handleSwitchTheme = (themeId: ThemeId) => {
-    const manifest = THEME_MANIFESTS[themeId];
+    const manifest = THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
     // Preserve all user data; update only theme tokens & defaults cleanly
     commitDraftChange({
       ...currentDraft,
-      themeId,
+      themeId: manifest.id,
       paletteId: manifest.defaultPaletteId,
       customPalette: null,
       fontPairId: manifest.defaultFontPairId,
@@ -235,10 +242,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     customPalette: CustomColorPalette;
     previewPhoto?: string;
   }) => {
-    const manifest = THEME_MANIFESTS[themeId];
+    const manifest = THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
     commitDraftChange({
       ...currentDraft,
-      themeId,
+      themeId: manifest.id,
       paletteId: manifest.defaultPaletteId,
       customPalette,
       fontPairId: manifest.defaultFontPairId,
@@ -725,7 +732,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   type="button"
                   aria-label={`Putar pratinjau ${track.name}`}
                   onClick={() => {
-                    commitDraftChange({ ...currentDraft, musicTrackId: track.id });
                     if (previewingAudio && active) {
                       weddingAudio.stop();
                       setPreviewingAudio(false);
@@ -733,6 +739,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                       const ok = weddingAudio.start(track.id);
                       setPreviewingAudio(ok);
                     }
+                    commitDraftChange({ ...currentDraft, musicTrackId: track.id });
                   }}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-emerald-900 hover:bg-emerald-50"
                 >
@@ -1340,10 +1347,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         </aside>
 
         {/* Right Preview Frame on Desktop / Main Content Viewport on Mobile */}
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-neutral-100/80">
+        <main className="bg-atelier-dots relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Mobile Tab Content when not on Konten */}
           <div
-            className={`flex-1 overflow-y-auto overflow-x-hidden p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:hidden ${
+            className={`flex-1 overflow-y-auto overflow-x-hidden bg-[#F8F6F1] p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:hidden ${
               activeTab === 'konten' ? 'hidden' : 'block'
             }`}
           >
@@ -1360,29 +1367,29 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           >
             {/* Mobile Quick Bar to open Section Manager */}
             <div className="mx-auto mb-3 flex w-full max-w-[375px] items-center justify-between gap-2 lg:hidden">
-              <span className="truncate text-xs text-neutral-600">Ketuk tombol Ubah pada blok</span>
+              <span className="truncate text-xs text-[#555A53]">Ketuk tombol Ubah pada blok</span>
               <button
                 type="button"
                 onClick={() => setMobileSheetMode('sections')}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-800 shadow-xs whitespace-nowrap"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#DFD8C8] bg-[#FFFEFB] px-3 text-xs font-semibold text-[#111915] shadow-xs whitespace-nowrap"
               >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#0C261F]" aria-hidden="true" />
                 <span>Urutan Bagian</span>
               </button>
             </div>
 
-            {/* Live 375px Phone Frame */}
-            <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[32px] border border-neutral-300 bg-neutral-900 p-2 shadow-xl">
-              <div className="mb-1.5 flex items-center justify-between rounded-t-[24px] bg-neutral-800 px-4 py-1.5 text-[11px] text-neutral-300">
+            {/* Live 375px Luxury Matte-Obsidian Phone Frame */}
+            <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[36px] border-[1.5px] border-white/15 bg-[#121413] p-2.5 shadow-[0_28px_60px_-20px_rgba(12,38,31,0.38)]">
+              <div className="mb-1.5 flex items-center justify-between rounded-t-[26px] bg-[#1C1F1D] px-4 py-1.5 text-[11px] text-[#C8CBC7]">
                 <span className="truncate font-mono">
                   {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}/{project.slug}
                 </span>
-                <span className="shrink-0 text-emerald-400">Live</span>
+                <span className="shrink-0 font-medium text-[#7AD0A8]">Live</span>
               </div>
 
               <div
                 data-testid="studio-live-canvas"
-                className="max-h-[calc(100dvh-205px)] overflow-y-auto rounded-[22px] bg-white lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
+                className="max-h-[calc(100dvh-205px)] overflow-y-auto rounded-[24px] bg-white lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
               >
                 <InvitationRenderer
                   data={currentDraft}

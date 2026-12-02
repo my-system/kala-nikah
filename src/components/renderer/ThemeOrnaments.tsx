@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion, useScroll, useTransform } from 'motion/react';
 import type { PhotoCropMode, ThemeManifest } from '../../types/invitation';
 
 interface CornerProps {
@@ -168,13 +169,100 @@ export function ThemeCornerOrnament({ theme, className = '' }: CornerProps) {
   );
 }
 
+const ORNAMENT_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+function AnimatedCornerOrnaments({
+  theme,
+  enableParallax,
+}: {
+  theme: ThemeManifest;
+  enableParallax: boolean;
+}) {
+  const { scrollY } = useScroll();
+  const topY = useTransform(scrollY, [0, 1200], [-10, 10]);
+  const bottomY = useTransform(scrollY, [0, 1200], [10, -10]);
+  const isFloral = theme.id === 'floral-garden-25d';
+  const sizeClass = 'pointer-events-none absolute w-11 h-11 text-[var(--inv-accent)]';
+  const swayClass = isFloral ? 'animate-botanical-sway' : '';
+
+  return (
+    <div
+      aria-hidden="true"
+      data-parallax={enableParallax ? 'active' : undefined}
+      data-corners-animated="true"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <motion.div
+        style={enableParallax ? { y: topY } : undefined}
+        className="pointer-events-none absolute inset-0 will-change-transform"
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.05, ease: ORNAMENT_EASE }}
+          className={`${sizeClass} top-2.5 left-2.5`}
+        >
+          <ThemeCornerOrnament theme={theme} className={`h-full w-full ${swayClass}`} />
+        </motion.div>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.14, ease: ORNAMENT_EASE }}
+          className={`${sizeClass} top-2.5 right-2.5 -scale-x-100`}
+        >
+          <ThemeCornerOrnament theme={theme} className={`h-full w-full ${swayClass}`} />
+        </motion.div>
+      </motion.div>
+      <motion.div
+        style={enableParallax ? { y: bottomY } : undefined}
+        className="pointer-events-none absolute inset-0 will-change-transform"
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.22, ease: ORNAMENT_EASE }}
+          className={`${sizeClass} bottom-2.5 left-2.5 -scale-y-100`}
+        >
+          <ThemeCornerOrnament theme={theme} className={`h-full w-full ${swayClass}`} />
+        </motion.div>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.3, ease: ORNAMENT_EASE }}
+          className={`${sizeClass} bottom-2.5 right-2.5 -scale-x-100 -scale-y-100`}
+        >
+          <ThemeCornerOrnament theme={theme} className={`h-full w-full ${swayClass}`} />
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
+
 /**
- * Renders 4 mirrored corner ornaments using CSS transforms (scaleX(-1) / scaleY(-1)).
+ * Renders 4 mirrored corner ornaments using CSS transforms (scaleX(-1) / scaleY(-1)),
+ * with optional scale+fade entrance, botanical sway, and 2.5D vertical parallax.
  */
-export function ThemeCornerFrame({ theme }: { theme: ThemeManifest }) {
+export function ThemeCornerFrame({
+  theme,
+  animated = false,
+  enableParallax = false,
+}: {
+  theme: ThemeManifest;
+  animated?: boolean;
+  enableParallax?: boolean;
+}) {
+  if (animated || enableParallax) {
+    return (
+      <AnimatedCornerOrnaments
+        theme={theme}
+        enableParallax={enableParallax || animated}
+      />
+    );
+  }
+
   const sizeClass = 'pointer-events-none absolute w-11 h-11 text-[var(--inv-accent)]';
   return (
-    <>
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
       <ThemeCornerOrnament theme={theme} className={`${sizeClass} top-2.5 left-2.5`} />
       <ThemeCornerOrnament
         theme={theme}
@@ -188,14 +276,11 @@ export function ThemeCornerFrame({ theme }: { theme: ThemeManifest }) {
         theme={theme}
         className={`${sizeClass} bottom-2.5 right-2.5 -scale-x-100 -scale-y-100`}
       />
-    </>
+    </div>
   );
 }
 
-/**
- * Section divider SVG using currentColor.
- */
-export function ThemeSectionDivider({ theme }: { theme: ThemeManifest }) {
+function ThemeSectionDividerSvg({ theme }: { theme: ThemeManifest }) {
   if (theme.id === 'keraton-jawa-25d' || theme.id === 'adat-minang-emas') {
     return (
       <svg
@@ -307,9 +392,53 @@ export function ThemeSectionDivider({ theme }: { theme: ThemeManifest }) {
 }
 
 /**
- * Seamless background SVG pattern per theme.
+ * Section divider SVG using currentColor with optional viewport scaleX reveal.
  */
-export function ThemeBackgroundPattern({ theme }: { theme: ThemeManifest }) {
+export function ThemeSectionDivider({
+  theme,
+  animated = true,
+}: {
+  theme: ThemeManifest;
+  animated?: boolean;
+}) {
+  if (!animated) {
+    return <ThemeSectionDividerSvg theme={theme} />;
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scaleX: 0.45 }}
+      whileInView={{ opacity: 1, scaleX: 1 }}
+      viewport={{ once: true, amount: 0.4 }}
+      transition={{ duration: 0.7, ease: ORNAMENT_EASE }}
+      className="origin-center"
+    >
+      <ThemeSectionDividerSvg theme={theme} />
+    </motion.div>
+  );
+}
+
+function ParallaxPatternLayer({ children }: { children: React.ReactNode }) {
+  const { scrollY } = useScroll();
+  const y = useTransform(scrollY, [0, 1600], [-14, 14]);
+
+  return (
+    <div
+      aria-hidden="true"
+      data-parallax="active"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <motion.div
+        style={{ y }}
+        className="pointer-events-none absolute -inset-y-4 inset-x-0 will-change-transform"
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+}
+
+function ThemeBackgroundPatternSvg({ theme }: { theme: ThemeManifest }) {
   const patternId = `pattern-${theme.id}`;
 
   if (theme.patternType === 'batik-parang') {
@@ -462,24 +591,51 @@ export function ThemeBackgroundPattern({ theme }: { theme: ThemeManifest }) {
 }
 
 /**
- * Subtle floating SVG petals or antique gold dust particles.
+ * Seamless background SVG pattern per theme with optional lightweight 2.5D parallax.
+ */
+export function ThemeBackgroundPattern({
+  theme,
+  enableParallax = false,
+}: {
+  theme: ThemeManifest;
+  enableParallax?: boolean;
+}) {
+  if (enableParallax) {
+    return (
+      <ParallaxPatternLayer>
+        <ThemeBackgroundPatternSvg theme={theme} />
+      </ParallaxPatternLayer>
+    );
+  }
+  return <ThemeBackgroundPatternSvg theme={theme} />;
+}
+
+/**
+ * Subtle floating SVG petals or antique gold dust particles with foreground/background 2.5D depth.
+ * Sticky viewport layer follows the guest throughout the entire invitation scroll.
  * Automatically disabled when ecoMode is active or theme.particlesType === 'none'.
  */
 const PARTICLE_SEEDS = [
-  { left: '8%', delay: '0s', duration: '9.5s', size: 13 },
-  { left: '22%', delay: '2.1s', duration: '11s', size: 10 },
-  { left: '38%', delay: '0.8s', duration: '10.2s', size: 12 },
-  { left: '54%', delay: '3.4s', duration: '12s', size: 9 },
-  { left: '71%', delay: '1.5s', duration: '9.8s', size: 14 },
-  { left: '86%', delay: '4.2s', duration: '11.4s', size: 11 },
-];
+  { left: '6%', delay: '0s', duration: '9.2s', size: 14, opacity: 0.52, depth: 'fg' },
+  { left: '15%', delay: '3.1s', duration: '13.5s', size: 8, opacity: 0.24, depth: 'bg' },
+  { left: '24%', delay: '1.6s', duration: '10.8s', size: 12, opacity: 0.44, depth: 'fg' },
+  { left: '34%', delay: '5.2s', duration: '14.6s', size: 9, opacity: 0.26, depth: 'bg' },
+  { left: '45%', delay: '0.7s', duration: '9.8s', size: 15, opacity: 0.5, depth: 'fg' },
+  { left: '56%', delay: '4.1s', duration: '13.9s', size: 8, opacity: 0.22, depth: 'bg' },
+  { left: '66%', delay: '2.3s', duration: '11.4s', size: 13, opacity: 0.46, depth: 'fg' },
+  { left: '75%', delay: '6.0s', duration: '15s', size: 9, opacity: 0.25, depth: 'bg' },
+  { left: '84%', delay: '1.1s', duration: '10.2s', size: 13, opacity: 0.48, depth: 'fg' },
+  { left: '92%', delay: '3.8s', duration: '12.6s', size: 10, opacity: 0.3, depth: 'bg' },
+] as const;
 
 export function ThemeFloatingParticles({
   type = 'none',
   disabled = false,
+  viewportFixed = false,
 }: {
   type?: ThemeManifest['particlesType'];
   disabled?: boolean;
+  viewportFixed?: boolean;
 }) {
   if (disabled || !type || type === 'none') return null;
 
@@ -487,12 +643,19 @@ export function ThemeFloatingParticles({
     <div
       aria-hidden="true"
       data-testid="theme-floating-particles"
-      className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+      className={
+        viewportFixed
+          ? 'pointer-events-none fixed inset-x-0 top-0 z-[15] mx-auto h-[100svh] w-full max-w-[430px] overflow-hidden'
+          : 'pointer-events-none sticky top-0 z-10 -mb-[100svh] h-[100svh] w-full overflow-hidden'
+      }
     >
       {PARTICLE_SEEDS.map((p, idx) => (
         <span
           key={idx}
-          className="animate-float-particle absolute -top-6 text-[var(--inv-accent)]"
+          data-particle-depth={p.depth}
+          className={`animate-float-particle absolute -top-6 text-[var(--inv-accent)] ${
+            p.depth === 'bg' ? 'blur-[0.6px]' : ''
+          }`}
           style={{
             left: p.left,
             animationDelay: p.delay,
@@ -504,7 +667,7 @@ export function ThemeFloatingParticles({
               <path
                 d="M8 1C11.5 3.5 14 7.5 11.5 12C9.5 15 6.5 15 4.5 12C2 7.5 4.5 3.5 8 1Z"
                 fill="currentColor"
-                fillOpacity="0.34"
+                fillOpacity={p.opacity}
               />
             </svg>
           ) : (
@@ -512,7 +675,7 @@ export function ThemeFloatingParticles({
               <path
                 d="M7 0.5L8.7 5.3L13.5 7L8.7 8.7L7 13.5L5.3 8.7L0.5 7L5.3 5.3L7 0.5Z"
                 fill="currentColor"
-                fillOpacity="0.42"
+                fillOpacity={p.opacity}
               />
             </svg>
           )}
@@ -569,6 +732,7 @@ export function ThemeArchPhoto({
   hidePhoto,
   monogram,
   cropMode = 'auto_face',
+  animated = false,
 }: {
   theme: ThemeManifest;
   src: string;
@@ -576,6 +740,7 @@ export function ThemeArchPhoto({
   hidePhoto: boolean;
   monogram: string;
   cropMode?: PhotoCropMode;
+  animated?: boolean;
 }) {
   const clipStyle: React.CSSProperties =
     theme.archShape === 'gunungan-arch'
@@ -605,10 +770,59 @@ export function ThemeArchPhoto({
           borderRadius: '9999px 9999px 18px 18px',
         };
 
+  const isPolygonArch =
+    theme.archShape === 'gunungan-arch' ||
+    theme.archShape === 'islamic-dome' ||
+    theme.archShape === 'gonjong-arch';
+
+  const polygonPoints =
+    theme.archShape === 'gunungan-arch'
+      ? '50,1.5 73.5,12 90,28.5 98.5,48 98.5,98.5 1.5,98.5 1.5,48 10,28.5 26.5,12'
+      : theme.archShape === 'islamic-dome'
+      ? '50,1.5 65.5,11 81.5,24.5 93,42 98.5,56 98.5,98.5 1.5,98.5 1.5,56 7,42 18.5,24.5 34.5,11'
+      : '2,18.5 22,9 50,1.5 78,9 98,18.5 93.5,98.5 6.5,98.5';
+
+  const photoElement = (
+    <img
+      src={src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      className={
+        src.includes('wedding_cover_royal3d')
+          ? 'h-full w-full origin-right scale-[2.08] object-cover object-right transition-transform duration-700 ease-out group-hover/arch:scale-[2.14]'
+          : `h-full w-full object-cover transition-transform duration-700 ease-out group-hover/arch:scale-[1.03] ${getPhotoCropObjectClass(cropMode)}`
+      }
+    />
+  );
+
   return (
-    <div className="relative mx-auto w-48 sm:w-52">
+    <div className="group/arch relative mx-auto w-48 sm:w-52">
+      {/* Outer Boutique Hairline Frame */}
+      {isPolygonArch ? (
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-1.5 h-[calc(100%+12px)] w-[calc(100%+12px)] text-[var(--inv-accent)] opacity-35 transition-opacity duration-500 group-hover/arch:opacity-60"
+        >
+          <polygon
+            points={polygonPoints}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="0.75"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      ) : (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-1.5 border border-[var(--inv-accent)]/30 transition-colors duration-500 group-hover/arch:border-[var(--inv-accent)]/55"
+          style={clipStyle}
+        />
+      )}
+
       <div
-        className="relative aspect-[3/4] w-full overflow-hidden border border-[var(--inv-border)] bg-[var(--inv-surface)] shadow-sm"
+        className="inv-arch-halo relative aspect-[3/4] w-full overflow-hidden border border-[var(--inv-border)] bg-[var(--inv-surface)] transition-transform duration-700 ease-out"
         style={clipStyle}
       >
         {hidePhoto || !src ? (
@@ -617,7 +831,9 @@ export function ThemeArchPhoto({
               viewBox="0 0 120 120"
               fill="none"
               aria-hidden="true"
-              className="mb-3 h-20 w-20 text-[var(--inv-accent)] opacity-80"
+              className={`mb-3 h-20 w-20 text-[var(--inv-accent)] opacity-80 ${
+                animated ? 'animate-gentle-float' : ''
+              }`}
             >
               <path
                 d="M60 10L74 28L96 32L86 52L96 72L74 76L60 94L46 76L24 72L34 52L24 32L46 28L60 10Z"
@@ -626,7 +842,14 @@ export function ThemeArchPhoto({
                 fill="currentColor"
                 fillOpacity="0.08"
               />
-              <circle cx="60" cy="52" r="22" stroke="currentColor" strokeWidth="1" strokeDasharray="3 3" />
+              <circle
+                cx="60"
+                cy="52"
+                r="22"
+                stroke="currentColor"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
             </svg>
             <span
               className="text-3xl tracking-wide text-[var(--inv-ink)]"
@@ -638,12 +861,40 @@ export function ThemeArchPhoto({
               Walimatul &apos;Ursy
             </span>
           </div>
+        ) : animated ? (
+          <motion.div
+            initial={{ scale: 1.06, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.8, ease: ORNAMENT_EASE }}
+            className="h-full w-full will-change-transform"
+          >
+            {photoElement}
+          </motion.div>
         ) : (
-          <img
-            src={src}
-            alt={alt}
-            referrerPolicy="no-referrer"
-            className={`h-full w-full object-cover ${getPhotoCropObjectClass(cropMode)}`}
+          photoElement
+        )}
+
+        {/* Inner Boutique Double-Hairline Ring */}
+        {isPolygonArch ? (
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-2 h-[calc(100%-16px)] w-[calc(100%-16px)] text-[var(--inv-accent)] opacity-45"
+          >
+            <polygon
+              points={polygonPoints}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.9"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-2 border border-[var(--inv-accent)]/35"
+            style={clipStyle}
           />
         )}
       </div>

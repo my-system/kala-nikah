@@ -44,24 +44,28 @@ interface ToastState {
 
 function readInitialRoute(): { route: AppRoute; toGuest: string } {
   if (typeof window === 'undefined') return { route: 'landing', toGuest: '' };
-  const params = new URLSearchParams(window.location.search);
-  const toGuest = params.get('to') || '';
-  const autostart = params.get('autostart');
-  const hash = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const toGuest = params.get('to') || '';
+    const autostart = params.get('autostart');
+    const hash = window.location.hash.replace(/^#\/?/, '').split('?')[0];
 
-  if (autostart === '1' || autostart === 'editor') {
-    return { route: 'editor', toGuest };
+    if (autostart === '1' || autostart === 'editor') {
+      return { route: 'editor', toGuest };
+    }
+    if (autostart === 'preview' || hash === 'preview') {
+      return { route: 'preview', toGuest };
+    }
+    if (hash === 'onboarding') {
+      return { route: 'onboarding', toGuest };
+    }
+    if (hash === 'studio' || hash === 'editor') {
+      return { route: 'editor', toGuest };
+    }
+    return { route: 'landing', toGuest };
+  } catch {
+    return { route: 'landing', toGuest: '' };
   }
-  if (autostart === 'preview' || hash === 'preview') {
-    return { route: 'preview', toGuest };
-  }
-  if (hash === 'onboarding') {
-    return { route: 'onboarding', toGuest };
-  }
-  if (hash === 'studio' || hash === 'editor') {
-    return { route: 'editor', toGuest };
-  }
-  return { route: 'landing', toGuest };
 }
 
 export default function App() {
@@ -103,7 +107,16 @@ export default function App() {
     [notify]
   );
 
-  // Sync hash navigation
+  // Clean up toast timer on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Sync hash navigation safely (guards against SecurityError in sandboxed iframes)
   useEffect(() => {
     const hashMap: Record<AppRoute, string> = {
       landing: '#/',
@@ -112,12 +125,16 @@ export default function App() {
       preview: '#/preview',
     };
     const nextHash = hashMap[route];
-    if (window.location.hash !== nextHash) {
-      window.history.replaceState(
-        null,
-        '',
-        `${window.location.pathname}${window.location.search}${nextHash}`
-      );
+    try {
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}${nextHash}`
+        );
+      }
+    } catch {
+      // Safely ignore SecurityError in restricted iframe sandboxes
     }
   }, [route]);
 
@@ -185,8 +202,12 @@ export default function App() {
 
   const handlePublishProject = () => {
     setProject((prev) => {
-      // Deep immutable snapshot into publishedJson
+      // Deep immutable snapshot into publishedJson with safe theme fallback
+      const manifest =
+        THEME_MANIFESTS[prev.draftJson.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
       const snapshot = JSON.parse(JSON.stringify(prev.draftJson)) as InvitationData;
+      snapshot.themeId = manifest.id;
+      snapshot.schemaVersion = snapshot.schemaVersion || 1;
       const updated: InvitationProject = {
         ...prev,
         status: 'published',
@@ -250,11 +271,12 @@ export default function App() {
   };
 
   const handleOpenGuestDemoFromLanding = (themeId: ThemeId) => {
-    const manifest = THEME_MANIFESTS[themeId];
+    const manifest = THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
+    const safeThemeId = manifest.id;
     setProject((prev) => {
       const updatedDraft: InvitationData = {
         ...prev.draftJson,
-        themeId,
+        themeId: safeThemeId,
         paletteId: manifest.defaultPaletteId,
         customPalette: null,
         fontPairId: manifest.defaultFontPairId,
@@ -267,7 +289,7 @@ export default function App() {
         publishedJson: prev.publishedJson
           ? {
               ...prev.publishedJson,
-              themeId,
+              themeId: safeThemeId,
               paletteId: manifest.defaultPaletteId,
               customPalette: null,
               fontPairId: manifest.defaultFontPairId,

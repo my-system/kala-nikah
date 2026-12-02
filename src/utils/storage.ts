@@ -1,18 +1,32 @@
 import type {
+  BlockConfig,
+  BlockType,
+  CustomColorPalette,
   DomainMode,
+  FontPairId,
   GuestItem,
+  InvitationData,
   InvitationProject,
+  MusicTrackId,
+  PhotoCropMode,
   RsvpWish,
+  ThemeId,
+  TierId,
   UserSession,
   VoucherLead,
 } from '../types/invitation';
 import {
+  createDefaultInvitationData,
   createDefaultProject,
+  DEFAULT_BLOCKS,
   DEFAULT_GUESTS,
   DEFAULT_WISHES,
 } from '../data/defaultInvitation';
+import { THEME_MANIFESTS } from '../data/themes';
 
-const KEYS = {
+export const CURRENT_SCHEMA_VERSION = 1;
+
+export const STORAGE_KEYS = {
   project: 'kalanikah_project_v1',
   guests: 'kalanikah_guests_v1',
   wishes: 'kalanikah_wishes_v1',
@@ -26,6 +40,97 @@ export interface StorageResult {
   error?: string;
 }
 
+export interface StorageAdapter {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): StorageResult;
+  removeItem(key: string): StorageResult;
+}
+
+function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const candidate = err as { name?: string; code?: number };
+  return (
+    candidate.name === 'QuotaExceededError' ||
+    candidate.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    candidate.code === 22 ||
+    candidate.code === 1014
+  );
+}
+
+export function createBrowserStorageAdapter(
+  getStorage?: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+): StorageAdapter {
+  const memoryStore = new Map<string, string>();
+
+  const resolveNativeStorage = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null => {
+    try {
+      if (getStorage) {
+        return getStorage();
+      }
+      if (typeof window === 'undefined') return null;
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    getItem(key: string): string | null {
+      try {
+        const nativeStorage = resolveNativeStorage();
+        if (nativeStorage) {
+          return nativeStorage.getItem(key);
+        }
+      } catch {
+        // Fallback to in-memory Map when localStorage is blocked (e.g. sandboxed iframe / private mode)
+      }
+      return memoryStore.get(key) ?? null;
+    },
+
+    setItem(key: string, value: string): StorageResult {
+      try {
+        const nativeStorage = resolveNativeStorage();
+        if (nativeStorage) {
+          nativeStorage.setItem(key, value);
+          memoryStore.set(key, value);
+          return { ok: true };
+        }
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          return {
+            ok: false,
+            error:
+              'Penyimpanan lokal peramban penuh. Hapus beberapa foto galeri atau gunakan foto berukuran lebih ringan.',
+          };
+        }
+        // Fallback to in-memory Map on SecurityError or restricted storage access
+      }
+      memoryStore.set(key, value);
+      return { ok: true };
+    },
+
+    removeItem(key: string): StorageResult {
+      memoryStore.delete(key);
+      try {
+        const nativeStorage = resolveNativeStorage();
+        if (nativeStorage) {
+          nativeStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore restricted storage removal error; in-memory entry already cleared
+      }
+      return { ok: true };
+    },
+  };
+}
+
+export const browserStorageAdapter: StorageAdapter = createBrowserStorageAdapter();
+export const storageAdapter: StorageAdapter = browserStorageAdapter;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function safeParse<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
@@ -35,98 +140,265 @@ function safeParse<T>(raw: string | null): T | null {
   }
 }
 
-function safeWrite(key: string, value: string): StorageResult {
-  try {
-    localStorage.setItem(key, value);
-    return { ok: true };
-  } catch {
-    return {
-      ok: false,
-      error:
-        'Penyimpanan lokal peramban penuh. Hapus beberapa foto galeri atau gunakan foto berukuran lebih ringan.',
-    };
+const VALID_BLOCK_IDS = new Set<BlockType>(DEFAULT_BLOCKS.map((b) => b.id));
+const VALID_TIERS = new Set<TierId>(['trial', 'basic', 'premium', 'exclusive']);
+const VALID_CROP_MODES = new Set<PhotoCropMode>(['auto_face', 'top', 'center']);
+
+function resolveValidThemeId(rawThemeId: unknown): ThemeId {
+  if (
+    typeof rawThemeId === 'string' &&
+    Object.prototype.hasOwnProperty.call(THEME_MANIFESTS, rawThemeId)
+  ) {
+    return rawThemeId as ThemeId;
   }
+  return 'minimalis-japandi';
 }
 
-export function loadProject(): InvitationProject {
-  const stored = safeParse<InvitationProject>(localStorage.getItem(KEYS.project));
-  if (stored && stored.draftJson && Array.isArray(stored.draftJson.blocks)) {
+function normalizeCropMode(value: unknown, fallback: PhotoCropMode): PhotoCropMode {
+  if (typeof value === 'string' && VALID_CROP_MODES.has(value as PhotoCropMode)) {
+    return value as PhotoCropMode;
+  }
+  return fallback;
+}
+
+function normalizeBlocks(rawBlocks: unknown, fallback: BlockConfig[]): BlockConfig[] {
+  if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) {
+    return fallback.map((b) => ({ ...b }));
+  }
+
+  const seen = new Set<BlockType>();
+  const normalized: BlockConfig[] = [];
+
+  for (const item of rawBlocks) {
+    if (!isRecord(item) || typeof item.id !== 'string') continue;
+    const blockId = item.id as BlockType;
+    if (!VALID_BLOCK_IDS.has(blockId) || seen.has(blockId)) continue;
+    seen.add(blockId);
+    const defaultBlock = DEFAULT_BLOCKS.find((b) => b.id === blockId)!;
+    normalized.push({
+      id: blockId,
+      label: typeof item.label === 'string' && item.label.trim() ? item.label : defaultBlock.label,
+      description:
+        typeof item.description === 'string' ? item.description : defaultBlock.description,
+      visible: typeof item.visible === 'boolean' ? item.visible : defaultBlock.visible,
+    });
+  }
+
+  // Ensure any missing standard blocks are appended safely
+  for (const defaultBlock of DEFAULT_BLOCKS) {
+    if (!seen.has(defaultBlock.id)) {
+      normalized.push({ ...defaultBlock });
+    }
+  }
+
+  return normalized.length > 0 ? normalized : fallback.map((b) => ({ ...b }));
+}
+
+export function normalizeInvitationData(raw: unknown): InvitationData {
+  const source = isRecord(raw) ? raw : {};
+  const validThemeId = resolveValidThemeId(source.themeId);
+  const defaults = createDefaultInvitationData(validThemeId);
+
+  const rawCover = isRecord(source.cover) ? source.cover : {};
+  const rawCouple = isRecord(source.couple_profile) ? source.couple_profile : {};
+  const rawSchedule = isRecord(source.event_schedule) ? source.event_schedule : {};
+  const rawGallery = isRecord(source.gallery) ? source.gallery : {};
+  const rawStory = isRecord(source.love_story) ? source.love_story : {};
+  const rawEnvelope = isRecord(source.digital_envelope) ? source.digital_envelope : {};
+  const rawRsvp = isRecord(source.rsvp_wishes) ? source.rsvp_wishes : {};
+  const rawFraming = isRecord(source.photoFraming) ? source.photoFraming : {};
+
+  const schemaVersion =
+    typeof source.schemaVersion === 'number' &&
+    Number.isFinite(source.schemaVersion) &&
+    source.schemaVersion >= CURRENT_SCHEMA_VERSION
+      ? source.schemaVersion
+      : CURRENT_SCHEMA_VERSION;
+
+  const customPalette =
+    isRecord(source.customPalette) &&
+    typeof source.customPalette.canvas === 'string' &&
+    typeof source.customPalette.ink === 'string' &&
+    typeof source.customPalette.accent === 'string'
+      ? (source.customPalette as unknown as CustomColorPalette)
+      : null;
+
+  return {
+    schemaVersion,
+    themeId: validThemeId,
+    paletteId:
+      typeof source.paletteId === 'string' && source.paletteId.trim()
+        ? source.paletteId
+        : defaults.paletteId,
+    customPalette,
+    fontPairId:
+      typeof source.fontPairId === 'string' && source.fontPairId.trim()
+        ? (source.fontPairId as FontPairId)
+        : defaults.fontPairId,
+    musicTrackId:
+      typeof source.musicTrackId === 'string' && source.musicTrackId.trim()
+        ? (source.musicTrackId as MusicTrackId)
+        : defaults.musicTrackId,
+    musicEnabled:
+      typeof source.musicEnabled === 'boolean' ? source.musicEnabled : defaults.musicEnabled,
+    hideCouplePhotos:
+      typeof source.hideCouplePhotos === 'boolean'
+        ? source.hideCouplePhotos
+        : defaults.hideCouplePhotos,
+    ecoMode3d: typeof source.ecoMode3d === 'boolean' ? source.ecoMode3d : defaults.ecoMode3d,
+    photoFraming: {
+      cover: normalizeCropMode(rawFraming.cover, defaults.photoFraming?.cover ?? 'auto_face'),
+      groom: normalizeCropMode(rawFraming.groom, defaults.photoFraming?.groom ?? 'auto_face'),
+      bride: normalizeCropMode(rawFraming.bride, defaults.photoFraming?.bride ?? 'auto_face'),
+    },
+    whatsappTemplate:
+      typeof source.whatsappTemplate === 'string'
+        ? source.whatsappTemplate
+        : defaults.whatsappTemplate,
+    blocks: normalizeBlocks(source.blocks, defaults.blocks),
+    cover: {
+      ...defaults.cover,
+      ...rawCover,
+    },
+    couple_profile: {
+      ...defaults.couple_profile,
+      ...rawCouple,
+    },
+    event_schedule: {
+      ...defaults.event_schedule,
+      ...rawSchedule,
+      sessions: Array.isArray(rawSchedule.sessions)
+        ? rawSchedule.sessions
+        : defaults.event_schedule.sessions,
+    },
+    gallery: {
+      ...defaults.gallery,
+      ...rawGallery,
+      photos: Array.isArray(rawGallery.photos) ? rawGallery.photos : defaults.gallery.photos,
+    },
+    love_story: {
+      ...defaults.love_story,
+      ...rawStory,
+      milestones: Array.isArray(rawStory.milestones)
+        ? rawStory.milestones
+        : defaults.love_story.milestones,
+    },
+    digital_envelope: {
+      ...defaults.digital_envelope,
+      ...rawEnvelope,
+      accounts: Array.isArray(rawEnvelope.accounts)
+        ? rawEnvelope.accounts
+        : defaults.digital_envelope.accounts,
+    },
+    rsvp_wishes: {
+      ...defaults.rsvp_wishes,
+      ...rawRsvp,
+    },
+  };
+}
+
+export function loadProject(adapter: StorageAdapter = storageAdapter): InvitationProject {
+  const stored = safeParse<unknown>(adapter.getItem(STORAGE_KEYS.project));
+  if (isRecord(stored) && isRecord(stored.draftJson)) {
+    const normalizedDraft = normalizeInvitationData(stored.draftJson);
+    const normalizedPublished = isRecord(stored.publishedJson)
+      ? normalizeInvitationData(stored.publishedJson)
+      : null;
+    const defaults = createDefaultProject(normalizedDraft.themeId);
+
+    const tier =
+      typeof stored.tier === 'string' && VALID_TIERS.has(stored.tier as TierId)
+        ? (stored.tier as TierId)
+        : defaults.tier;
+    const status = stored.status === 'published' ? 'published' : 'draft';
+
     return {
-      ...stored,
-      draftJson: {
-        ...stored.draftJson,
-        photoFraming: stored.draftJson.photoFraming || {
-          cover: 'auto_face',
-          groom: 'auto_face',
-          bride: 'auto_face',
-        },
-      },
+      id: typeof stored.id === 'string' && stored.id.trim() ? stored.id : defaults.id,
+      slug: typeof stored.slug === 'string' && stored.slug.trim() ? stored.slug : defaults.slug,
+      tier,
+      status,
+      publishedVersion:
+        typeof stored.publishedVersion === 'number' && Number.isFinite(stored.publishedVersion)
+          ? stored.publishedVersion
+          : defaults.publishedVersion,
+      publishedAt: typeof stored.publishedAt === 'string' ? stored.publishedAt : null,
+      updatedAt:
+        typeof stored.updatedAt === 'string' && stored.updatedAt.trim()
+          ? stored.updatedAt
+          : defaults.updatedAt,
+      draftJson: normalizedDraft,
+      publishedJson: normalizedPublished,
     };
   }
   return createDefaultProject();
 }
 
-export function saveProject(project: InvitationProject): StorageResult {
-  return safeWrite(KEYS.project, JSON.stringify(project));
+export function saveProject(
+  project: InvitationProject,
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  return adapter.setItem(STORAGE_KEYS.project, JSON.stringify(project));
 }
 
-export function loadGuests(): GuestItem[] {
-  const stored = safeParse<GuestItem[]>(localStorage.getItem(KEYS.guests));
+export function loadGuests(adapter: StorageAdapter = storageAdapter): GuestItem[] {
+  const stored = safeParse<GuestItem[]>(adapter.getItem(STORAGE_KEYS.guests));
   if (Array.isArray(stored)) return stored;
   return DEFAULT_GUESTS;
 }
 
-export function saveGuests(guests: GuestItem[]): StorageResult {
-  return safeWrite(KEYS.guests, JSON.stringify(guests));
+export function saveGuests(
+  guests: GuestItem[],
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  return adapter.setItem(STORAGE_KEYS.guests, JSON.stringify(guests));
 }
 
-export function loadWishes(): RsvpWish[] {
-  const stored = safeParse<RsvpWish[]>(localStorage.getItem(KEYS.wishes));
+export function loadWishes(adapter: StorageAdapter = storageAdapter): RsvpWish[] {
+  const stored = safeParse<RsvpWish[]>(adapter.getItem(STORAGE_KEYS.wishes));
   if (Array.isArray(stored)) return stored;
   return DEFAULT_WISHES;
 }
 
-export function saveWishes(wishes: RsvpWish[]): StorageResult {
-  return safeWrite(KEYS.wishes, JSON.stringify(wishes));
+export function saveWishes(
+  wishes: RsvpWish[],
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  return adapter.setItem(STORAGE_KEYS.wishes, JSON.stringify(wishes));
 }
 
-export function loadSession(): UserSession | null {
-  return safeParse<UserSession>(localStorage.getItem(KEYS.session));
+export function loadSession(adapter: StorageAdapter = storageAdapter): UserSession | null {
+  return safeParse<UserSession>(adapter.getItem(STORAGE_KEYS.session));
 }
 
-export function saveSession(session: UserSession | null): StorageResult {
+export function saveSession(
+  session: UserSession | null,
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
   if (!session) {
-    try {
-      localStorage.removeItem(KEYS.session);
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Gagal memperbarui sesi lokal.' };
-    }
+    return adapter.removeItem(STORAGE_KEYS.session);
   }
-  return safeWrite(KEYS.session, JSON.stringify(session));
+  return adapter.setItem(STORAGE_KEYS.session, JSON.stringify(session));
 }
 
-export function loadDomainMode(): DomainMode {
-  try {
-    const raw = localStorage.getItem(KEYS.domainMode);
-    return raw === 'paid' ? 'paid' : 'trial';
-  } catch {
-    return 'trial';
-  }
+export function loadDomainMode(adapter: StorageAdapter = storageAdapter): DomainMode {
+  const raw = adapter.getItem(STORAGE_KEYS.domainMode);
+  return raw === 'paid' ? 'paid' : 'trial';
 }
 
-export function saveDomainMode(mode: DomainMode): StorageResult {
-  return safeWrite(KEYS.domainMode, mode);
+export function saveDomainMode(
+  mode: DomainMode,
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  return adapter.setItem(STORAGE_KEYS.domainMode, mode);
 }
 
-export function loadVoucherLead(): VoucherLead | null {
-  try {
-    return safeParse<VoucherLead>(localStorage.getItem(KEYS.voucher));
-  } catch {
-    return null;
-  }
+export function loadVoucherLead(adapter: StorageAdapter = storageAdapter): VoucherLead | null {
+  return safeParse<VoucherLead>(adapter.getItem(STORAGE_KEYS.voucher));
 }
 
-export function saveVoucherLead(lead: VoucherLead): StorageResult {
-  return safeWrite(KEYS.voucher, JSON.stringify(lead));
+export function saveVoucherLead(
+  lead: VoucherLead,
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  return adapter.setItem(STORAGE_KEYS.voucher, JSON.stringify(lead));
 }

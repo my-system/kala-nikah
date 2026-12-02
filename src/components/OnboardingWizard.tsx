@@ -168,9 +168,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#FAFAFA] pb-24 text-neutral-900">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#F8F6F1] pb-24 text-[#1A1C19]">
       {/* Compact Wizard Header */}
-      <header className="sticky top-0 z-30 border-b border-neutral-200 bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E5DEC9] bg-[#FAF8F4]/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
           <button
             type="button"
@@ -263,47 +263,56 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     aria-label={`Pilih tema ${theme.name}`}
                     onClick={() => setSelectedTheme(theme.id)}
                     aria-pressed={isSelected}
-                    className={`flex flex-col overflow-hidden rounded-2xl border text-left transition-all ${
+                    className={`group flex flex-col overflow-hidden rounded-2xl border text-left transition-all ${
                       isSelected
-                        ? 'border-emerald-800 bg-white ring-2 ring-emerald-800/20'
-                        : 'border-neutral-200 bg-white hover:border-neutral-300'
+                        ? 'border-[#0C261F] bg-white ring-2 ring-[#0C261F]/20'
+                        : 'border-[#E2DACA] bg-[#FFFEFB] hover:border-[#C5B79B]'
                     }`}
                   >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100">
+                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#18221D]">
                       {theme.id === 'islami-syari' ? (
-                        <div className="flex h-full w-full flex-col items-center justify-center bg-[#18312A] p-5 text-center text-[#F4EFE4]">
-                          <span className="text-xl text-[#C8A963]">
+                        <div className="relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#132E26] to-[#0B1C17] p-5 text-center text-[#F5EFE3]">
+                          <div className="pointer-events-none absolute inset-3 rounded-t-[70px] rounded-b-lg border border-[#DEC087]/35" />
+                          <span className="text-xl text-[#DEC087]">
                             بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم
                           </span>
-                          <span className="mt-2 font-dmserif text-xl">Islami Syar&apos;i</span>
+                          <span className="mt-2 font-editorial text-2xl italic">
+                            Islami Syar&apos;i
+                          </span>
                         </div>
                       ) : theme.id === 'exclusive-3d-royal' ? (
-                        <div className="flex h-full w-full flex-col items-center justify-center bg-[#131823] p-5 text-center text-[#F6F1E5]">
-                          <span className="text-[10px] tracking-[0.2em] text-[#D4AF37]">
+                        <div className="relative h-full w-full overflow-hidden bg-[#11151D]">
+                          <img
+                            src={theme.previewImage}
+                            alt={`Thumbnail tema ${theme.name}`}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full origin-right scale-[2.08] object-cover object-right"
+                          />
+                          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                          <span className="absolute bottom-3 left-3 text-[10px] tracking-[0.18em] text-[#DEC087]">
                             ROYAL 3D BALLROOM
                           </span>
-                          <span className="mt-2 font-cinzel text-xl">Exclusive 3D Royal</span>
                         </div>
                       ) : (
                         <img
                           src={theme.previewImage}
                           alt={`Thumbnail tema ${theme.name}`}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover object-[50%_20%]"
+                          className="h-full w-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                       )}
                       {isSelected && (
-                        <span className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-900 text-white">
+                        <span className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#0C261F] text-[#DEC087] shadow-sm">
                           <Check className="h-4 w-4" aria-hidden="true" />
                         </span>
                       )}
                     </div>
                     <div className="p-4">
-                      <p className="text-[11px] text-neutral-500">{theme.tagline}</p>
-                      <h2 className="mt-1 text-base font-semibold text-neutral-950">
+                      <p className="text-[11px] text-[#7A7E77]">{theme.tagline}</p>
+                      <h2 className="mt-1 font-editorial text-xl font-semibold text-[#111915]">
                         {theme.name}
                       </h2>
-                      <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#5C615A]">
                         {theme.description}
                       </p>
                     </div>

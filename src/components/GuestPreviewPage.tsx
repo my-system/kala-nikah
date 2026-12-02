@@ -45,7 +45,8 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
     ecoMode3d: effectiveEcoMode,
   };
 
-  const activeTheme = THEME_MANIFESTS[activeData.themeId];
+  const activeTheme =
+    THEME_MANIFESTS[activeData.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
   const showEcoToggle = activeTheme.supports3dRoyal || activeTheme.particlesType !== 'none';
 
   return (

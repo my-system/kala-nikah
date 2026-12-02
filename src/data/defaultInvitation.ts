@@ -19,16 +19,21 @@ export const DEFAULT_BLOCKS: BlockConfig[] = [
 ];
 
 export function createDefaultInvitationData(themeId: ThemeId = 'minimalis-japandi'): InvitationData {
-  const manifest = THEME_MANIFESTS[themeId];
-  const coverPhoto =
-    themeId === 'keraton-jawa-25d' || themeId === 'adat-minang-emas'
-      ? ASSET_IMAGES.coverKeraton
-      : themeId === 'floral-garden-25d'
-      ? ASSET_IMAGES.galleryVenue
-      : ASSET_IMAGES.coverJapandi;
+  const manifest = THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
+  const safeThemeId = manifest.id;
+  const coverPhotoMap: Record<ThemeId, string> = {
+    'minimalis-japandi': ASSET_IMAGES.coverJapandi,
+    'keraton-jawa-25d': ASSET_IMAGES.coverKeraton,
+    'islami-syari': ASSET_IMAGES.galleryVenue,
+    'floral-garden-25d': ASSET_IMAGES.coverFloral,
+    'adat-minang-emas': ASSET_IMAGES.coverMinang,
+    'exclusive-3d-royal': ASSET_IMAGES.coverRoyal3d,
+  };
+  const coverPhoto = coverPhotoMap[safeThemeId] || ASSET_IMAGES.coverJapandi;
 
   return {
-    themeId,
+    schemaVersion: 1,
+    themeId: safeThemeId,
     paletteId: manifest.defaultPaletteId,
     customPalette: null,
     fontPairId: manifest.defaultFontPairId,

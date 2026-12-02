@@ -111,7 +111,9 @@ export function validateMapsUrl(rawUrl: string): ValidationResult {
 }
 
 /**
- * Validates optional gallery video links against YouTube & Vimeo whitelist.
+ * Validates optional gallery video & live streaming links against official
+ * YouTube, Vimeo, Instagram, and Zoom whitelists while strictly rejecting
+ * dangerous file extensions, URL shorteners, and non-http(s) protocols.
  */
 export function validateVideoUrl(rawUrl: string): ValidationResult {
   const trimmed = rawUrl.trim();
@@ -119,10 +121,19 @@ export function validateVideoUrl(rawUrl: string): ValidationResult {
     return { valid: true, normalizedUrl: '' };
   }
 
-  if (BLOCKED_EXTENSIONS.test(trimmed) || /^(javascript|data):/i.test(trimmed)) {
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
     return {
       valid: false,
-      reason: 'Tautan tidak aman ditolak. Gunakan tautan resmi YouTube atau Vimeo.',
+      reason:
+        'Tautan berbahaya ditolak. Gunakan tautan resmi YouTube, Vimeo, Instagram, atau Zoom.',
+    };
+  }
+
+  if (BLOCKED_EXTENSIONS.test(trimmed)) {
+    return {
+      valid: false,
+      reason:
+        'Peringatan Keamanan: Tautan berkas unduhan (.apk, .exe, .zip) diblokir demi keamanan tamu.',
     };
   }
 
@@ -131,25 +142,75 @@ export function validateVideoUrl(rawUrl: string): ValidationResult {
     const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     parsed = new URL(withProtocol);
   } catch {
-    return { valid: false, reason: 'Format tautan video tidak valid.' };
+    return {
+      valid: false,
+      reason: 'Format tautan video atau live streaming tidak valid.',
+    };
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return {
+      valid: false,
+      reason: 'Hanya protokol HTTPS/HTTP resmi yang diperbolehkan.',
+    };
   }
 
   const host = parsed.hostname.toLowerCase();
+
+  if (BLOCKED_SHORTENERS.has(host) || host.endsWith('.bit.ly')) {
+    return {
+      valid: false,
+      reason: `Pemendek tautan (${host}) diblokir demi keamanan tamu. Gunakan tautan asli YouTube, Vimeo, Instagram, atau Zoom.`,
+    };
+  }
+
+  if (BLOCKED_EXTENSIONS.test(parsed.pathname) || BLOCKED_EXTENSIONS.test(parsed.search)) {
+    return {
+      valid: false,
+      reason:
+        'Tautan mengandung ekstensi berkas berbahaya (.apk/.exe/.zip) dan tidak dapat disimpan.',
+    };
+  }
+
   const isYoutube =
     host === 'youtube.com' ||
     host === 'www.youtube.com' ||
     host === 'm.youtube.com' ||
     host === 'youtu.be';
-  const isVimeo = host === 'vimeo.com' || host === 'www.vimeo.com' || host === 'player.vimeo.com';
+  const isVimeo =
+    host === 'vimeo.com' || host === 'www.vimeo.com' || host === 'player.vimeo.com';
+  const isInstagram = host === 'instagram.com' || host === 'www.instagram.com';
+  const isZoom = host === 'zoom.us' || host.endsWith('.zoom.us');
 
-  if (!isYoutube && !isVimeo) {
+  if (!isYoutube && !isVimeo && !isInstagram && !isZoom) {
     return {
       valid: false,
-      reason: 'Hanya tautan video dari YouTube atau Vimeo yang diperbolehkan.',
+      reason:
+        'Hanya tautan resmi YouTube, Vimeo, Instagram, atau Zoom yang diperbolehkan.',
     };
   }
 
   return { valid: true, normalizedUrl: parsed.toString() };
+}
+
+/**
+ * Returns true if the URL points to an official Instagram or Zoom live streaming host.
+ */
+export function isLiveStreamingUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const host = new URL(withProtocol).hostname.toLowerCase();
+    return (
+      host === 'instagram.com' ||
+      host === 'www.instagram.com' ||
+      host === 'zoom.us' ||
+      host.endsWith('.zoom.us')
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -310,4 +371,124 @@ export function buildWhatsAppShareUrl(phone: string, message: string): string {
   return normalizedPhone
     ? `https://wa.me/${normalizedPhone}?text=${encoded}`
     : `https://wa.me/?text=${encoded}`;
+}
+
+export interface CalendarEventParams {
+  title: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  timezone: 'WIB' | 'WITA' | 'WIT';
+  location: string;
+  description: string;
+}
+
+const INDONESIAN_TZ_OFFSETS: Record<CalendarEventParams['timezone'], number> = {
+  WIB: 7,
+  WITA: 8,
+  WIT: 9,
+};
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function formatUtcCalendarStamp(dateObj: Date): string {
+  return (
+    `${dateObj.getUTCFullYear()}${pad2(dateObj.getUTCMonth() + 1)}${pad2(dateObj.getUTCDate())}` +
+    `T${pad2(dateObj.getUTCHours())}${pad2(dateObj.getUTCMinutes())}${pad2(dateObj.getUTCSeconds())}Z`
+  );
+}
+
+function resolveCalendarUtcRange(params: CalendarEventParams): { startUtc: string; endUtc: string } {
+  const dateParts = params.date.split('-').map(Number);
+  const hasValidDate =
+    dateParts.length === 3 &&
+    dateParts.every((n) => Number.isFinite(n)) &&
+    dateParts[1] >= 1 &&
+    dateParts[1] <= 12 &&
+    dateParts[2] >= 1 &&
+    dateParts[2] <= 31;
+
+  const year = hasValidDate ? dateParts[0] : 2026;
+  const month = hasValidDate ? dateParts[1] : 12;
+  const day = hasValidDate ? dateParts[2] : 19;
+
+  const parseClock = (raw: string, fallbackH: number, fallbackM: number): [number, number] => {
+    const match = /^(\d{1,2}):(\d{2})$/.exec((raw || '').trim());
+    if (!match) return [fallbackH, fallbackM];
+    const h = Math.min(23, Math.max(0, Number(match[1])));
+    const m = Math.min(59, Math.max(0, Number(match[2])));
+    return [h, m];
+  };
+
+  const [startH, startM] = parseClock(params.startTime, 9, 0);
+  const [endH, endM] = parseClock(params.endTime, Math.min(23, startH + 2), startM);
+  const offsetHours = INDONESIAN_TZ_OFFSETS[params.timezone] ?? 7;
+
+  const startMs = Date.UTC(year, month - 1, day, startH - offsetHours, startM, 0);
+  let endMs = Date.UTC(year, month - 1, day, endH - offsetHours, endM, 0);
+  if (endMs <= startMs) {
+    endMs = startMs + 2 * 60 * 60 * 1000;
+  }
+
+  return {
+    startUtc: formatUtcCalendarStamp(new Date(startMs)),
+    endUtc: formatUtcCalendarStamp(new Date(endMs)),
+  };
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+/**
+ * Builds an official Google Calendar template URL converting WIB/WITA/WIT into UTC timestamps.
+ */
+export function buildGoogleCalendarUrl(params: CalendarEventParams): string {
+  const { startUtc, endUtc } = resolveCalendarUtcRange(params);
+  const search = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: params.title.trim() || 'Acara Pernikahan',
+    dates: `${startUtc}/${endUtc}`,
+    location: params.location.trim(),
+    details: params.description.trim(),
+  });
+  return `https://calendar.google.com/calendar/render?${search.toString()}`;
+}
+
+/**
+ * Builds an RFC 5545 .ics calendar payload for Apple Calendar and mobile calendar apps.
+ */
+export function buildIcsContent(params: CalendarEventParams): string {
+  const { startUtc, endUtc } = resolveCalendarUtcRange(params);
+  const uidSlug = (params.title || 'acara')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'acara';
+  const uid = `${uidSlug}-${startUtc}@kalanikah.id`;
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//KalaNikah//Undangan Pernikahan Digital//ID',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${startUtc}`,
+    `DTSTART:${startUtc}`,
+    `DTEND:${endUtc}`,
+    `SUMMARY:${escapeIcsText(params.title.trim() || 'Acara Pernikahan')}`,
+    `LOCATION:${escapeIcsText(params.location.trim())}`,
+    `DESCRIPTION:${escapeIcsText(params.description.trim())}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  return `${lines.join('\r\n')}\r\n`;
 }

@@ -19,7 +19,7 @@ import {
 } from '../../utils/colorMatcher';
 import coverJapandiImg from '../../assets/images/wedding_cover_japandi_1796117123138.jpg';
 import coverKeratonImg from '../../assets/images/wedding_cover_keraton_1796117122754.jpg';
-import galleryVenueImg from '../../assets/images/wedding_gallery_venue_1796117124813.jpg';
+import coverFloralImg from '../../assets/images/wedding_cover_floral_1796140937055.jpg';
 
 interface AiThemeMatcherModalProps {
   open: boolean;
@@ -45,7 +45,7 @@ interface MatcherResultState {
 const QUICK_SAMPLE_PHOTOS = [
   { id: 'japandi', label: 'Minimalis', src: coverJapandiImg },
   { id: 'keraton', label: 'Kebaya Jawa', src: coverKeratonImg },
-  { id: 'garden', label: 'Taman Asri', src: galleryVenueImg },
+  { id: 'garden', label: 'Taman Asri', src: coverFloralImg },
 ];
 
 export const AiThemeMatcherModal: React.FC<AiThemeMatcherModalProps> = ({

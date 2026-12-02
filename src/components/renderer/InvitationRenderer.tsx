@@ -1,9 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Calendar,
+  CalendarPlus,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Disc3,
+  Download,
   ExternalLink,
   Gift,
   Heart,
@@ -12,15 +17,18 @@ import {
   Pencil,
   Play,
   QrCode,
+  Radio,
   Send,
   Sparkles,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type {
   AttendanceStatus,
   BlockType,
   DomainMode,
+  EventSession,
   InvitationData,
   RsvpWish,
   ThemeId,
@@ -28,10 +36,13 @@ import type {
 } from '../../types/invitation';
 import { THEME_MANIFESTS } from '../../data/themes';
 import {
+  buildGoogleCalendarUrl,
+  buildIcsContent,
   computeCountdown,
   formatIndonesianDate,
   formatShortIndonesianDate,
   isHoneypotTriggered,
+  isLiveStreamingUrl,
   sanitizeWishMessage,
 } from '../../utils/validators';
 import { weddingAudio } from '../../utils/audioEngine';
@@ -58,8 +69,12 @@ export interface InvitationRendererProps {
   onOpenVoucherModal?: (themeId: ThemeId) => void;
 }
 
+const EDITORIAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const GATE_DOOR_EASE: [number, number, number, number] = [0.76, 0, 0.24, 1];
+
 /**
- * Scroll-reveal wrapper for smooth staggered fade-up choreography in Guest mode.
+ * Scroll-reveal wrapper powered by motion/react for smooth editorial fade-up choreography.
+ * Renders directly without animation overhead in editor/sandbox or Eco Mode.
  */
 const ScrollRevealItem: React.FC<{
   enabled: boolean;
@@ -67,59 +82,24 @@ const ScrollRevealItem: React.FC<{
   className?: string;
   children: React.ReactNode;
 }> = ({ enabled, delayMs = 0, className = '', children }) => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [revealed, setRevealed] = useState(!enabled);
-
-  useEffect(() => {
-    if (!enabled) {
-      setRevealed(true);
-      return;
-    }
-
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
-      setRevealed(true);
-      return;
-    }
-
-    const node = ref.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setRevealed(true);
-            observer.disconnect();
-            break;
-          }
-        }
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
-    );
-    observer.observe(node);
-
-    // Safety fallback so nothing ever stays invisible on fast scrolls
-    const fallbackTimer = window.setTimeout(() => setRevealed(true), 1200);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(fallbackTimer);
-    };
-  }, [enabled]);
+  if (!enabled) {
+    return <div className={className}>{children}</div>;
+  }
 
   return (
-    <div
-      ref={ref}
-      className={`transition-all duration-700 ease-out ${
-        revealed ? 'translate-y-0 opacity-100' : 'translate-y-5 opacity-0'
-      } ${className}`}
-      style={enabled ? { transitionDelay: `${delayMs}ms` } : undefined}
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{
+        duration: 0.6,
+        delay: delayMs / 1000,
+        ease: EDITORIAL_EASE,
+      }}
+      className={className}
     >
       {children}
-    </div>
+    </motion.div>
   );
 };
 
@@ -145,16 +125,19 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   };
 
   const [gateOpened, setGateOpened] = useState(!isGuestMode);
-  const [gateAnimating, setGateAnimating] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [countdown, setCountdown] = useState(() =>
     computeCountdown(data.cover.eventDate, data.cover.eventTime)
   );
 
   // Interactive 3D Ballroom tilt state for exclusive-3d-royal
   const [royalTilt, setRoyalTilt] = useState({ rx: 0, ry: 0 });
-  const isRoyal3dActive = theme.supports3dRoyal && !data.ecoMode3d;
+  const isEcoMode = Boolean(data.ecoMode3d);
+  const isRoyal3dActive = theme.supports3dRoyal && !isEcoMode;
+  const enableMotionReveal = isGuestMode && !isEcoMode;
+  const enableParallax = isGuestMode && !isEcoMode;
 
   // RSVP Form state
   const [rsvpName, setRsvpName] = useState(
@@ -171,7 +154,6 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
 
   useEffect(() => {
     setGateOpened(!isGuestMode);
-    setGateAnimating(false);
   }, [isGuestMode]);
 
   useEffect(() => {
@@ -186,6 +168,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, [data.cover.eventDate, data.cover.eventTime]);
+
+  useEffect(() => {
+    setMusicPlaying(weddingAudio.isPlaying());
+    return weddingAudio.subscribe(setMusicPlaying);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -261,20 +248,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   }, [data.customPalette]);
 
   const handleOpenInvitation = () => {
+    const started = data.musicEnabled ? weddingAudio.start(data.musicTrackId) : false;
     if (data.musicEnabled) {
-      const started = weddingAudio.start(data.musicTrackId);
       setMusicPlaying(started);
     }
 
-    if (theme.motionProfile === 'gate-open') {
-      setGateAnimating(true);
-      window.setTimeout(() => {
-        setGateOpened(true);
-        setGateAnimating(false);
-      }, 620);
-    } else {
-      setGateOpened(true);
-    }
+    setGateOpened(true);
   };
 
   const handleToggleMusic = () => {
@@ -295,6 +274,68 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     }
     setCopiedId(id);
     window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 2200);
+  };
+
+  const galleryPhotos = data.gallery.photos;
+
+  useEffect(() => {
+    if (!isGuestMode || data.hideCouplePhotos || galleryPhotos.length === 0) {
+      setLightboxIndex(null);
+      return;
+    }
+    setLightboxIndex((curr) => (curr !== null && curr >= galleryPhotos.length ? 0 : curr));
+  }, [isGuestMode, data.hideCouplePhotos, galleryPhotos.length]);
+
+  useEffect(() => {
+    if (lightboxIndex === null || galleryPhotos.length === 0) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxIndex(null);
+      } else if (e.key === 'ArrowLeft') {
+        setLightboxIndex((curr) =>
+          curr === null ? null : (curr - 1 + galleryPhotos.length) % galleryPhotos.length
+        );
+      } else if (e.key === 'ArrowRight') {
+        setLightboxIndex((curr) => (curr === null ? null : (curr + 1) % galleryPhotos.length));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxIndex, galleryPhotos.length]);
+
+  const buildCalendarParams = (session: EventSession) => {
+    const fullLocation = [session.venueName, session.address].filter(Boolean).join(', ');
+    const descriptionParts = [
+      `Undangan pernikahan ${coupleTitle}.`,
+      session.venueName ? `Lokasi: ${session.venueName}` : '',
+      session.address ? session.address : '',
+      session.mapsUrl ? `Peta: ${session.mapsUrl}` : '',
+    ].filter(Boolean);
+
+    return {
+      title: `${session.title} — ${coupleTitle}`,
+      date: session.date,
+      startTime: session.startTime,
+      endTime: session.endTime,
+      timezone: session.timezone,
+      location: fullLocation,
+      description: descriptionParts.join('\n'),
+    };
+  };
+
+  const handleDownloadIcs = (session: EventSession) => {
+    const icsContent = buildIcsContent(buildCalendarParams(session));
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = 'acara-pernikahan.ics';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
   };
 
   const handleWishSubmit = (e: React.FormEvent) => {
@@ -349,7 +390,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     if (!isEditorMode) {
       return (
         <section key={blockId} data-block-id={blockId} className="relative px-4 py-7 sm:px-5 sm:py-8">
-          <ScrollRevealItem enabled={isGuestMode}>{children}</ScrollRevealItem>
+          <ScrollRevealItem enabled={enableMotionReveal}>{children}</ScrollRevealItem>
         </section>
       );
     }
@@ -395,10 +436,10 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               }
             : undefined
         }
-        className={`relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] px-5 py-8 text-center ${
+        className={`inv-editorial-card relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] px-5 py-8 text-center ${
           isRoyal3dActive
             ? 'royal-3d-card royal-gold-shimmer shadow-2xl'
-            : 'shadow-sm transition-transform duration-300'
+            : 'inv-foil-sheen transition-transform duration-300'
         }`}
       >
         {/* Layered 3D Royal Ballroom Inner Arch Depth */}
@@ -410,7 +451,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           />
         )}
 
-        <ThemeCornerFrame theme={theme} />
+        <ThemeCornerFrame
+          theme={theme}
+          animated={enableMotionReveal}
+          enableParallax={enableParallax && !isGate}
+        />
 
         {theme.supports3dRoyal && (
           <div
@@ -458,6 +503,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             hidePhoto={data.hideCouplePhotos}
             monogram={monogram}
             cropMode={framing.cover}
+            animated={enableMotionReveal}
           />
         </div>
 
@@ -474,13 +520,14 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 Kepada Yth. Bapak/Ibu/Saudara/i
               </p>
               <p className="mt-1 text-base font-semibold text-[var(--inv-ink)]">{guestName}</p>
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.97 }}
                 onClick={handleOpenInvitation}
-                className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-6 py-3 text-sm font-semibold text-[var(--inv-accent-contrast)] transition-transform active:scale-[0.98]"
+                className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-6 py-3 text-sm font-semibold text-[var(--inv-accent-contrast)] shadow-sm transition-opacity hover:opacity-95"
               >
                 <span>{data.cover.ctaText || 'Buka Undangan'}</span>
-              </button>
+              </motion.button>
             </div>
           </>
         ) : (
@@ -495,19 +542,31 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 { label: 'Jam', value: countdown.hours },
                 { label: 'Menit', value: countdown.minutes },
                 { label: 'Detik', value: countdown.seconds },
-              ].map((item) => (
-                <div
+              ].map((item, idx) => (
+                <motion.div
                   key={item.label}
-                  className="rounded-lg bg-[var(--inv-canvas)] px-1.5 py-2 text-center"
+                  initial={enableMotionReveal ? { opacity: 0, y: 10 } : false}
+                  whileInView={enableMotionReveal ? { opacity: 1, y: 0 } : undefined}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{
+                    duration: 0.45,
+                    delay: idx * 0.06,
+                    ease: EDITORIAL_EASE,
+                  }}
+                  className="rounded-lg border border-[var(--inv-border)]/70 bg-[var(--inv-canvas)] px-1.5 py-2 text-center shadow-[0_2px_8px_-6px_rgba(0,0,0,0.22)]"
                 >
-                  <div
+                  <motion.div
+                    key={`${item.label}-${item.value}`}
+                    initial={enableMotionReveal ? { opacity: 0.65, y: -3 } : false}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
                     className="text-lg font-semibold leading-none text-[var(--inv-accent)]"
                     style={{ fontFamily: 'var(--inv-font-display)' }}
                   >
                     {String(item.value).padStart(2, '0')}
-                  </div>
+                  </motion.div>
                   <div className="mt-1 text-[10px] text-[var(--inv-ink-muted)]">{item.label}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </>
@@ -539,10 +598,10 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               </p>
             )}
 
-            <ThemeSectionDivider theme={theme} />
+            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
 
             <div className="mt-4 space-y-6">
-              <ScrollRevealItem enabled={isGuestMode} delayMs={60}>
+              <ScrollRevealItem enabled={enableMotionReveal} delayMs={60}>
                 <div className="flex flex-col items-center">
                   {!data.hideCouplePhotos && data.couple_profile.groomPhoto && (
                     <div className="mb-3 h-24 w-24 overflow-hidden rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]">
@@ -579,7 +638,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 &amp;
               </div>
 
-              <ScrollRevealItem enabled={isGuestMode} delayMs={150}>
+              <ScrollRevealItem enabled={enableMotionReveal} delayMs={150}>
                 <div className="flex flex-col items-center">
                   {!data.hideCouplePhotos && data.couple_profile.bridePhoto && (
                     <div className="mb-3 h-24 w-24 overflow-hidden rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]">
@@ -620,53 +679,99 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             >
               {data.event_schedule.sectionTitle}
             </h2>
-            <ThemeSectionDivider theme={theme} />
+            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
 
             <div className="mt-4 space-y-4">
-              {data.event_schedule.sessions.map((session, idx) => (
-                <ScrollRevealItem key={session.id} enabled={isGuestMode} delayMs={idx * 100}>
-                  <div className="relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
-                    <h3
-                      className="text-xl text-[var(--inv-accent)]"
-                      style={{ fontFamily: 'var(--inv-font-display)' }}
-                    >
-                      {session.title}
-                    </h3>
-                    <div className="mt-2.5 flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--inv-ink)]">
-                      <Calendar className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                      <span>{formatIndonesianDate(session.date)}</span>
-                    </div>
-                    <p className="mt-1 text-xs tabular-nums text-[var(--inv-ink-muted)]">
-                      Pukul {session.startTime} – {session.endTime} {session.timezone}
-                    </p>
-                    <div className="mt-3 border-t border-[var(--inv-border)] pt-3">
-                      <p className="text-xs font-semibold text-[var(--inv-ink)]">
-                        {session.venueName}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                        {session.address}
-                      </p>
-                    </div>
-                    {session.mapsUrl && (
-                      <a
-                        href={session.mapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2 text-xs font-medium text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
+              {data.event_schedule.sessions.map((session, idx) => {
+                const googleCalUrl = buildGoogleCalendarUrl(buildCalendarParams(session));
+                return (
+                  <ScrollRevealItem key={session.id} enabled={enableMotionReveal} delayMs={idx * 100}>
+                    <div className="inv-editorial-card relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
+                      <h3
+                        className="text-xl text-[var(--inv-accent)]"
+                        style={{ fontFamily: 'var(--inv-font-display)' }}
                       >
-                        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Buka Google Maps</span>
-                        <ExternalLink className="h-3 w-3 opacity-80" aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-                </ScrollRevealItem>
-              ))}
+                        {session.title}
+                      </h3>
+                      <div className="mt-2.5 flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--inv-ink)]">
+                        <Calendar className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                        <span>{formatIndonesianDate(session.date)}</span>
+                      </div>
+                      <p className="mt-1 text-xs tabular-nums text-[var(--inv-ink-muted)]">
+                        Pukul {session.startTime} – {session.endTime} {session.timezone}
+                      </p>
+                      <div className="mt-3 border-t border-[var(--inv-border)] pt-3">
+                        <p className="text-xs font-semibold text-[var(--inv-ink)]">
+                          {session.venueName}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                          {session.address}
+                        </p>
+                      </div>
+                      <div className="mt-4 space-y-2">
+                        {session.mapsUrl && (
+                          <motion.a
+                            whileTap={{ scale: 0.97 }}
+                            href={session.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              if (isEditorMode) e.preventDefault();
+                            }}
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2 text-xs font-medium text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
+                          >
+                            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Buka Google Maps</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+                          </motion.a>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                          <motion.a
+                            whileTap={{ scale: 0.97 }}
+                            href={googleCalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Simpan ${session.title} ke Google Calendar`}
+                            onClick={(e) => {
+                              if (isEditorMode) e.preventDefault();
+                            }}
+                            className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 py-2 text-[11px] font-medium text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+                          >
+                            <CalendarPlus
+                              className="h-3.5 w-3.5 shrink-0 text-[var(--inv-accent)]"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">Google Calendar</span>
+                          </motion.a>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.97 }}
+                            aria-label={`Unduh file kalender .ICS untuk ${session.title}`}
+                            onClick={(e) => {
+                              if (isEditorMode) return;
+                              e.stopPropagation();
+                              handleDownloadIcs(session);
+                            }}
+                            className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 py-2 text-[11px] font-medium text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+                          >
+                            <Download
+                              className="h-3.5 w-3.5 shrink-0 text-[var(--inv-accent)]"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">Unduh .ICS</span>
+                          </motion.button>
+                        </div>
+                      </div>
+                    </div>
+                  </ScrollRevealItem>
+                );
+              })}
             </div>
           </div>
         );
 
-      case 'gallery':
+      case 'gallery': {
+        const isLiveStream = isLiveStreamingUrl(data.gallery.videoUrl);
         return (
           <div>
             <h2
@@ -675,7 +780,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             >
               {data.gallery.sectionTitle}
             </h2>
-            <ThemeSectionDivider theme={theme} />
+            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
 
             {data.hideCouplePhotos ? (
               <div className="mt-3 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
@@ -686,20 +791,48 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               </div>
             ) : (
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                {data.gallery.photos.map((photo, idx) => (
-                  <figure
+                {galleryPhotos.map((photo, idx) => (
+                  <ScrollRevealItem
                     key={photo.id}
-                    className={`overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] ${
-                      idx === 0 ? 'col-span-2 aspect-[4/3]' : 'aspect-[3/4]'
-                    }`}
+                    enabled={enableMotionReveal}
+                    delayMs={idx * 75}
+                    className={idx === 0 ? 'col-span-2' : ''}
                   >
-                    <img
-                      src={photo.url}
-                      alt={photo.caption || `Momen ${coupleTitle}`}
-                      referrerPolicy="no-referrer"
-                      className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.cover)}`}
-                    />
-                  </figure>
+                    {isGuestMode ? (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIndex(idx)}
+                        aria-label={`Lihat foto ${photo.caption || `Momen ${idx + 1}`} layar penuh`}
+                        className={`group block w-full overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--inv-accent)] ${
+                          idx === 0 ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                        }`}
+                      >
+                        <img
+                          src={photo.url}
+                          alt={photo.caption || `Momen ${coupleTitle}`}
+                          referrerPolicy="no-referrer"
+                          className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] ${getPhotoCropObjectClass(
+                            framing.cover
+                          )}`}
+                        />
+                      </button>
+                    ) : (
+                      <figure
+                        className={`overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] ${
+                          idx === 0 ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                        }`}
+                      >
+                        <img
+                          src={photo.url}
+                          alt={photo.caption || `Momen ${coupleTitle}`}
+                          referrerPolicy="no-referrer"
+                          className={`h-full w-full object-cover ${getPhotoCropObjectClass(
+                            framing.cover
+                          )}`}
+                        />
+                      </figure>
+                    )}
+                  </ScrollRevealItem>
                 ))}
               </div>
             )}
@@ -709,14 +842,27 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 href={data.gallery.videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (isEditorMode) e.preventDefault();
+                }}
                 className="mt-3 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-xs font-medium text-[var(--inv-ink)] hover:opacity-90"
               >
-                <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                <span>Tonton Video Prewedding</span>
+                {isLiveStream ? (
+                  <>
+                    <Radio className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                    <span>Gabung Live Streaming</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                    <span>Tonton Video Prewedding</span>
+                  </>
+                )}
               </a>
             )}
           </div>
         );
+      }
 
       case 'love_story':
         return (
@@ -727,13 +873,13 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             >
               {data.love_story.sectionTitle}
             </h2>
-            <ThemeSectionDivider theme={theme} />
+            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
 
             <ol className="mt-4 space-y-3.5">
               {data.love_story.milestones.map((ms, idx) => (
                 <li key={ms.id}>
-                  <ScrollRevealItem enabled={isGuestMode} delayMs={idx * 90}>
-                    <div className="rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                  <ScrollRevealItem enabled={enableMotionReveal} delayMs={idx * 90}>
+                    <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
                       <div className="flex items-baseline gap-2 text-xs text-[var(--inv-accent)] tabular-nums">
                         <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span className="font-semibold">{ms.year}</span>
@@ -760,56 +906,56 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             >
               {data.digital_envelope.sectionTitle}
             </h2>
-            <ThemeSectionDivider theme={theme} />
+            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
             <p className="mt-2 text-center text-xs leading-relaxed text-[var(--inv-ink-muted)]">
               {data.digital_envelope.subtitle}
             </p>
 
             <div className="mt-4 space-y-3">
-              {data.digital_envelope.accounts.map((acc) => {
+              {data.digital_envelope.accounts.map((acc, idx) => {
                 const isCopied = copiedId === acc.id;
                 return (
-                  <div
-                    key={acc.id}
-                    className="rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[var(--inv-accent)]">
-                          {acc.provider}
-                        </p>
-                        <p className="mt-0.5 truncate font-mono text-sm font-semibold tracking-wide text-[var(--inv-ink)] tabular-nums">
-                          {acc.accountNumber}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-[var(--inv-ink-muted)]">
-                          a.n. {acc.accountHolder}
-                        </p>
+                  <ScrollRevealItem key={acc.id} enabled={enableMotionReveal} delayMs={idx * 80}>
+                    <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[var(--inv-accent)]">
+                            {acc.provider}
+                          </p>
+                          <p className="mt-0.5 truncate font-mono text-sm font-semibold tracking-wide text-[var(--inv-ink)] tabular-nums">
+                            {acc.accountNumber}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-[var(--inv-ink-muted)]">
+                            a.n. {acc.accountHolder}
+                          </p>
+                        </div>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
+                          aria-label={`Salin nomor rekening ${acc.provider}`}
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--inv-accent)] px-3.5 py-2 text-xs font-medium text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Salin</span>
+                            </>
+                          )}
+                        </motion.button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
-                        aria-label={`Salin nomor rekening ${acc.provider}`}
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--inv-accent)] px-3.5 py-2 text-xs font-medium text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
-                      >
-                        {isCopied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Tersalin</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Salin</span>
-                          </>
-                        )}
-                      </button>
                     </div>
-                  </div>
+                  </ScrollRevealItem>
                 );
               })}
 
               {data.digital_envelope.giftAddress && (
-                <div className="rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--inv-ink)]">
                     <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
                     <span>Kirim Kado Fisik</span>
@@ -832,7 +978,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             >
               {data.rsvp_wishes.sectionTitle}
             </h2>
-            <ThemeSectionDivider theme={theme} />
+            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
             <p className="mt-2 text-center text-xs leading-relaxed text-[var(--inv-ink-muted)]">
               {data.rsvp_wishes.subtitle}
             </p>
@@ -962,13 +1108,14 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 </p>
               )}
 
-              <button
+              <motion.button
                 type="submit"
+                whileTap={{ scale: 0.97 }}
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Kirim Ucapan &amp; RSVP</span>
-              </button>
+              </motion.button>
             </form>
 
             <div className="mt-4 space-y-2.5">
@@ -1008,131 +1155,381 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   };
 
   const showViralCreditBadge = domainMode === 'trial' || tier === 'trial' || tier === 'basic';
+  const isGateOpenProfile = theme.motionProfile === 'gate-open';
+  const gateExitDuration = isEcoMode ? 0.25 : 0.85;
+  const calmExitDuration = isEcoMode ? 0.25 : 0.75;
 
   return (
-    <div
-      data-theme={data.themeId}
-      data-palette={data.paletteId}
-      data-font-pair={data.fontPairId}
-      className="relative min-h-full w-full overflow-x-hidden bg-[var(--inv-canvas)] text-[var(--inv-ink)] transition-colors duration-300"
-      style={customPaletteStyle}
-    >
-      <ThemeBackgroundPattern theme={theme} />
-      <ThemeFloatingParticles type={theme.particlesType} disabled={data.ecoMode3d} />
+    <MotionConfig reducedMotion="user">
+      <div
+        data-theme={data.themeId}
+        data-palette={data.paletteId}
+        data-font-pair={data.fontPairId}
+        className={`relative w-full overflow-x-clip bg-[var(--inv-canvas)] text-[var(--inv-ink)] transition-colors duration-300 ${
+          isGuestMode ? 'min-h-[calc(100svh-56px)]' : 'min-h-full'
+        }`}
+        style={customPaletteStyle}
+      >
+        <ThemeBackgroundPattern theme={theme} enableParallax={enableParallax} />
+        <ThemeFloatingParticles
+          type={theme.particlesType}
+          disabled={isEcoMode}
+          viewportFixed={isGuestMode}
+        />
 
-      {/* Cover Gate (100svh) in Guest Mode */}
-      {isGuestMode && !gateOpened && (
-        <div
-          data-testid="guest-cover-gate"
-          className="relative z-20 flex min-h-[calc(100svh-56px)] flex-col items-center justify-center overflow-hidden px-4 py-6 text-center sm:px-5"
-        >
-          {theme.motionProfile === 'gate-open' && (
-            <>
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 border-r border-[var(--inv-accent)]/40 bg-[var(--inv-canvas)]/95 ${
-                  gateAnimating ? 'animate-gate-left' : ''
-                }`}
-              />
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-y-0 right-0 w-1/2 border-l border-[var(--inv-accent)]/40 bg-[var(--inv-canvas)]/95 ${
-                  gateAnimating ? 'animate-gate-right' : ''
-                }`}
-              />
-            </>
-          )}
-
-          <div className="relative z-10 w-full max-w-sm">{renderCoverCard(true)}</div>
-        </div>
-      )}
-
-      {/* Main Scrollable Invitation */}
-      {gateOpened && (
-        <div className="relative z-10 pb-14">
-          {visibleBlocks.map((block) => wrapBlock(block.id, block.label, renderBlock(block.id)))}
-
-          {/* Personal Guest QR Pass in Guest Mode */}
-          {isGuestMode && (
-            <section className="px-4 pt-2 pb-4 sm:px-5">
-              <div className="flex items-center gap-3.5 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink)]">
-                  <QrCode className="h-9 w-9" aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-medium text-[var(--inv-accent)]">
-                    Kartu Akses QR Tamu
-                  </p>
-                  <p className="truncate text-xs font-semibold text-[var(--inv-ink)]">
-                    {guestName}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
-                    Tunjukkan kode ini di meja penerima tamu untuk check-in cepat.
-                  </p>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* Closing & Viral Loop Credit */}
-          <footer className="px-5 pt-4 pb-8 text-center">
-            <ThemeSectionDivider theme={theme} />
-            <p
-              className="text-2xl text-[var(--inv-ink)]"
-              style={{ fontFamily: 'var(--inv-font-display)' }}
+        {/* Cover Gate Overlay (100svh) in Guest Mode — animates smoothly out while revealing content behind */}
+        <AnimatePresence>
+          {isGuestMode && !gateOpened && (
+            <motion.div
+              key="guest-cover-gate"
+              data-testid="guest-cover-gate"
+              data-motion-profile={theme.motionProfile}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              variants={
+                isGateOpenProfile
+                  ? {
+                      initial: { opacity: 1 },
+                      animate: { opacity: 1 },
+                      exit: {
+                        opacity: 1,
+                        transition: { duration: gateExitDuration, ease: GATE_DOOR_EASE },
+                      },
+                    }
+                  : {
+                      initial: { opacity: 0, y: 12 },
+                      animate: {
+                        opacity: 1,
+                        y: 0,
+                        transition: { duration: 0.48, ease: EDITORIAL_EASE },
+                      },
+                      exit: {
+                        y: '-100%',
+                        opacity: 0.2,
+                        transition: { duration: calmExitDuration, ease: EDITORIAL_EASE },
+                      },
+                    }
+              }
+              className={`absolute inset-x-0 top-0 z-20 flex min-h-[calc(100svh-56px)] flex-col items-center justify-center overflow-hidden px-4 py-3 text-center will-change-transform sm:px-5 ${
+                isGateOpenProfile ? 'bg-transparent' : 'bg-[var(--inv-canvas)]'
+              }`}
             >
-              {coupleTitle}
-            </p>
-            <p className="mt-1 text-xs text-[var(--inv-ink-muted)]">
-              Terima kasih atas doa restu dan kehadiran Anda.
-            </p>
+              {isGateOpenProfile && (
+                <>
+                  {/* Left 2.5D Gate Door Panel with Antique Gold Double Frame */}
+                  <motion.div
+                    aria-hidden="true"
+                    data-testid="gate-door-left"
+                    variants={{
+                      initial: { x: 0, opacity: 1 },
+                      animate: { x: 0, opacity: 1 },
+                      exit: {
+                        x: '-100%',
+                        opacity: 0.92,
+                        transition: { duration: gateExitDuration, ease: GATE_DOOR_EASE },
+                      },
+                    }}
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/2 border-r-2 border-[var(--inv-accent)]/60 bg-[var(--inv-canvas)] shadow-[8px_0_24px_-12px_rgba(0,0,0,0.45)] will-change-transform"
+                  >
+                    <div className="absolute inset-y-4 right-2 left-3 rounded-l-xl border border-r-0 border-[var(--inv-accent)]/30" />
+                  </motion.div>
 
-            {showViralCreditBadge && (
-              <div className="mt-5">
-                {onOpenVoucherModal ? (
+                  {/* Right 2.5D Gate Door Panel with Antique Gold Double Frame */}
+                  <motion.div
+                    aria-hidden="true"
+                    data-testid="gate-door-right"
+                    variants={{
+                      initial: { x: 0, opacity: 1 },
+                      animate: { x: 0, opacity: 1 },
+                      exit: {
+                        x: '100%',
+                        opacity: 0.92,
+                        transition: { duration: gateExitDuration, ease: GATE_DOOR_EASE },
+                      },
+                    }}
+                    className="pointer-events-none absolute inset-y-0 right-0 w-1/2 border-l-2 border-[var(--inv-accent)]/60 bg-[var(--inv-canvas)] shadow-[-8px_0_24px_-12px_rgba(0,0,0,0.45)] will-change-transform"
+                  >
+                    <div className="absolute inset-y-4 right-3 left-2 rounded-r-xl border border-l-0 border-[var(--inv-accent)]/30" />
+                  </motion.div>
+
+                  {/* Center Monogram Seal Crest atop the Gate Seam */}
+                  <motion.div
+                    aria-hidden="true"
+                    data-testid="gate-center-seal"
+                    variants={{
+                      initial: { opacity: 0, scale: 0.85 },
+                      animate: {
+                        opacity: 1,
+                        scale: 1,
+                        transition: { duration: 0.5, ease: EDITORIAL_EASE },
+                      },
+                      exit: {
+                        opacity: 0,
+                        scale: 1.18,
+                        transition: { duration: isEcoMode ? 0.2 : 0.4, ease: EDITORIAL_EASE },
+                      },
+                    }}
+                    className="pointer-events-none relative z-20 mb-1.5"
+                  >
+                    <div
+                      className={`inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--inv-accent)]/70 bg-[var(--inv-surface)] text-[11px] font-semibold tracking-wider text-[var(--inv-accent)] shadow-md ring-4 ring-[var(--inv-canvas)] ${
+                        enableMotionReveal ? 'animate-gentle-float' : ''
+                      }`}
+                      style={{ fontFamily: 'var(--inv-font-display)' }}
+                    >
+                      {monogram}
+                    </div>
+                  </motion.div>
+                </>
+              )}
+
+              <motion.div
+                variants={
+                  isGateOpenProfile
+                    ? {
+                        initial: { opacity: 0, scale: 0.97, y: 10 },
+                        animate: {
+                          opacity: 1,
+                          scale: 1,
+                          y: 0,
+                          transition: { duration: 0.5, ease: EDITORIAL_EASE },
+                        },
+                        exit: {
+                          scale: 0.94,
+                          opacity: 0,
+                          transition: {
+                            duration: isEcoMode ? 0.2 : 0.42,
+                            ease: EDITORIAL_EASE,
+                          },
+                        },
+                      }
+                    : undefined
+                }
+                className="relative z-10 w-full max-w-sm"
+              >
+                {renderCoverCard(true)}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Scrollable Invitation */}
+        {gateOpened && (
+          <motion.div
+            key="guest-main-content"
+            initial={
+              enableMotionReveal
+                ? isGateOpenProfile
+                  ? { scale: 0.96, opacity: 0 }
+                  : { opacity: 0, y: 24 }
+                : false
+            }
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            transition={{
+              duration: isGateOpenProfile ? 0.8 : 0.7,
+              ease: EDITORIAL_EASE,
+            }}
+            className="relative z-10 pb-14"
+          >
+            {visibleBlocks.map((block) => wrapBlock(block.id, block.label, renderBlock(block.id)))}
+
+            {/* Personal Guest QR Pass in Guest Mode */}
+            {isGuestMode && (
+              <section className="px-4 pt-2 pb-4 sm:px-5">
+                <ScrollRevealItem enabled={enableMotionReveal}>
+                  <div className="inv-editorial-card flex items-center gap-3.5 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink)]">
+                      <QrCode className="h-9 w-9" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-medium text-[var(--inv-accent)]">
+                        Kartu Akses QR Tamu
+                      </p>
+                      <p className="truncate text-xs font-semibold text-[var(--inv-ink)]">
+                        {guestName}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
+                        Tunjukkan kode ini di meja penerima tamu untuk check-in cepat.
+                      </p>
+                    </div>
+                  </div>
+                </ScrollRevealItem>
+              </section>
+            )}
+
+            {/* Closing & Viral Loop Credit */}
+            <footer className="px-5 pt-4 pb-8 text-center">
+              <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
+              <p
+                className="text-2xl text-[var(--inv-ink)]"
+                style={{ fontFamily: 'var(--inv-font-display)' }}
+              >
+                {coupleTitle}
+              </p>
+              <p className="mt-1 text-xs text-[var(--inv-ink-muted)]">
+                Terima kasih atas doa restu dan kehadiran Anda.
+              </p>
+
+              {showViralCreditBadge && (
+                <div className="mt-5">
+                  {onOpenVoucherModal ? (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => onOpenVoucherModal(data.themeId)}
+                      className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] transition-colors hover:border-[var(--inv-accent)] hover:text-[var(--inv-ink)]"
+                    >
+                      <span className="font-semibold text-[var(--inv-ink)]">
+                        Dibuat dengan KalaNikah
+                      </span>
+                      <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
+                        {domainMode === 'trial'
+                          ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
+                          : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                      </span>
+                    </motion.button>
+                  ) : (
+                    <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
+                      Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
+                    </div>
+                  )}
+                </div>
+              )}
+            </footer>
+          </motion.div>
+        )}
+
+        {/* Floating Music Control Button (Guest Mode after open) */}
+        {isGuestMode && gateOpened && data.musicEnabled && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ duration: 0.3, ease: EDITORIAL_EASE }}
+            onClick={handleToggleMusic}
+            aria-label={musicPlaying ? 'Matikan musik latar' : 'Putar musik latar'}
+            className="fixed right-4 bottom-5 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]/95 text-[var(--inv-accent)] shadow-md backdrop-blur-sm"
+          >
+            {musicPlaying ? (
+              <div className="relative flex items-center justify-center">
+                <Disc3 className="h-6 w-6 animate-spin-disc" aria-hidden="true" />
+                <Volume2 className="sr-only" aria-hidden="true" />
+              </div>
+            ) : (
+              <VolumeX className="h-5 w-5" aria-hidden="true" />
+            )}
+          </motion.button>
+        )}
+
+        {/* Full-Screen Gallery Lightbox (Guest Mode) */}
+        <AnimatePresence>
+          {isGuestMode &&
+            !data.hideCouplePhotos &&
+            lightboxIndex !== null &&
+            galleryPhotos[lightboxIndex] && (
+              <motion.div
+                key="gallery-lightbox"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Pratinjau foto galeri layar penuh"
+                data-testid="gallery-lightbox"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+                onClick={() => setLightboxIndex(null)}
+                className="fixed inset-0 z-50 flex flex-col bg-black/92 text-white backdrop-blur-sm"
+              >
+                {/* Top Header Bar: Counter + Close Button */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2"
+                >
+                  <span
+                    data-testid="lightbox-counter"
+                    className="text-xs font-medium tracking-wide text-white/90 tabular-nums"
+                  >
+                    {lightboxIndex + 1} / {galleryPhotos.length}
+                  </span>
                   <button
                     type="button"
-                    onClick={() => onOpenVoucherModal(data.themeId)}
-                    className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] transition-colors hover:border-[var(--inv-accent)] hover:text-[var(--inv-ink)]"
+                    onClick={() => setLightboxIndex(null)}
+                    aria-label="Tutup"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-white/12 px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/22"
                   >
-                    <span className="font-semibold text-[var(--inv-ink)]">
-                      Dibuat dengan KalaNikah
-                    </span>
-                    <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
-                      {domainMode === 'trial'
-                        ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
-                        : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
-                    </span>
+                    <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Tutup</span>
                   </button>
-                ) : (
-                  <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
-                    Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
-                  </div>
-                )}
-              </div>
-            )}
-          </footer>
-        </div>
-      )}
+                </div>
 
-      {/* Floating Music Control Button (Guest Mode after open) */}
-      {isGuestMode && gateOpened && data.musicEnabled && (
-        <button
-          type="button"
-          onClick={handleToggleMusic}
-          aria-label={musicPlaying ? 'Matikan musik latar' : 'Putar musik latar'}
-          className="fixed right-4 bottom-5 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]/95 text-[var(--inv-accent)] shadow-md backdrop-blur-sm transition-transform active:scale-95"
-        >
-          {musicPlaying ? (
-            <div className="relative flex items-center justify-center">
-              <Disc3 className="h-6 w-6 animate-spin-disc" aria-hidden="true" />
-              <Volume2 className="sr-only" aria-hidden="true" />
-            </div>
-          ) : (
-            <VolumeX className="h-5 w-5" aria-hidden="true" />
-          )}
-        </button>
-      )}
-    </div>
+                {/* Main Full-Resolution Photo Area */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex min-h-0 flex-1 items-center justify-center px-3 py-2"
+                >
+                  <motion.img
+                    key={galleryPhotos[lightboxIndex].id}
+                    src={galleryPhotos[lightboxIndex].url}
+                    alt={
+                      galleryPhotos[lightboxIndex].caption ||
+                      `Momen ${coupleTitle} (${lightboxIndex + 1})`
+                    }
+                    referrerPolicy="no-referrer"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
+                    className="max-h-full max-w-full rounded-xl object-contain"
+                  />
+                </div>
+
+                {/* Bottom Caption & Navigation Controls */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="shrink-0 space-y-3 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                >
+                  <p className="mx-auto max-w-md text-center text-xs leading-relaxed text-white/90">
+                    {galleryPhotos[lightboxIndex].caption || `Momen ${coupleTitle}`}
+                  </p>
+                  {galleryPhotos.length > 1 && (
+                    <div className="mx-auto grid max-w-sm grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxIndex(
+                            (curr) =>
+                              curr === null
+                                ? 0
+                                : (curr - 1 + galleryPhotos.length) % galleryPhotos.length
+                          )
+                        }
+                        aria-label="Foto sebelumnya"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/12 px-3 text-xs font-medium text-white transition-colors hover:bg-white/22"
+                      >
+                        <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Sebelumnya</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxIndex((curr) =>
+                            curr === null ? 0 : (curr + 1) % galleryPhotos.length
+                          )
+                        }
+                        aria-label="Foto berikutnya"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/12 px-3 text-xs font-medium text-white transition-colors hover:bg-white/22"
+                      >
+                        <span>Berikutnya</span>
+                        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 };

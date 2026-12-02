@@ -749,7 +749,7 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
 
         <div className="border-t border-neutral-200 pt-4">
           <label htmlFor="ed-video-url" className="mb-1 block text-xs font-medium text-neutral-700">
-            Tautan Video Prewedding (YouTube / Vimeo)
+            Tautan Video / Live Streaming (YouTube, Instagram, Zoom)
           </label>
           <input
             id="ed-video-url"
@@ -763,9 +763,13 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
                 onChange({ ...data, gallery: { ...g, videoUrl: res.normalizedUrl || '' } });
               }
             }}
-            placeholder="https://youtu.be/..."
+            placeholder="https://youtu.be/... atau https://zoom.us/j/..."
             className="w-full min-h-[44px] rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:border-emerald-700 focus:outline-none"
           />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-500">
+            Pemendek tautan (<span className="font-mono">bit.ly</span>) dan berkas{' '}
+            <span className="font-mono">.apk</span> otomatis diblokir demi keamanan tamu.
+          </p>
           {!videoValidation.valid && (
             <p role="alert" className="mt-1.5 text-xs text-red-600">
               {videoValidation.reason}
