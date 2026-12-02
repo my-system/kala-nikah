@@ -54,3 +54,57 @@ export async function downscaleImageFile(
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+/**
+ * Generic strictly-sequential queue runner (concurrency = 1).
+ * Processes each item one-by-one via `for` loop without `Promise.all`
+ * so memory spikes are avoided and individual failures never abort remaining items.
+ */
+export async function processFilesSequentially<TInput, TResult>(
+  items: readonly TInput[],
+  processor: (item: TInput, index: number) => Promise<TResult>,
+  onProgress?: (current: number, total: number) => void
+): Promise<{ results: TResult[]; errors: string[] }> {
+  const results: TResult[] = [];
+  const errors: string[] = [];
+  const total = items.length;
+
+  for (let i = 0; i < total; i += 1) {
+    onProgress?.(i + 1, total);
+    try {
+      const result = await processor(items[i], i);
+      results.push(result);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : `Gagal memproses foto ke-${i + 1}.`;
+      errors.push(message);
+    }
+  }
+
+  return { results, errors };
+}
+
+/**
+ * Compresses multiple image files strictly one-by-one (concurrency = 1)
+ * to avoid GPU/RAM exhaustion on iOS Safari and mid-range mobile devices.
+ */
+export async function downscaleImageFilesSequential(
+  files: File[],
+  options?: {
+    maxDimension?: number;
+    quality?: number;
+    onProgress?: (current: number, total: number) => void;
+  }
+): Promise<{ results: string[]; errors: string[] }> {
+  const maxDimension = options?.maxDimension ?? 800;
+  const quality = options?.quality ?? 0.72;
+
+  return processFilesSequentially(
+    files,
+    (file) => downscaleImageFile(file, maxDimension, quality),
+    options?.onProgress
+  );
+}
+

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,7 +17,7 @@ import type {
 } from '../../types/invitation';
 import { TIER_PHOTO_LIMITS } from '../../data/themes';
 import { validateMapsUrl, validateVideoUrl } from '../../utils/validators';
-import { downscaleImageFile } from '../../utils/imageResize';
+import { downscaleImageFile, downscaleImageFilesSequential } from '../../utils/imageResize';
 
 interface BlockEditorFormProps {
   blockId: BlockType;
@@ -90,8 +90,42 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
 }) => {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
+    null
+  );
   const [mapsDrafts, setMapsDrafts] = useState<Record<string, string>>({});
   const [videoDraft, setVideoDraft] = useState(data.gallery.videoUrl);
+  const prevSessionMapsRef = useRef<Record<string, string>>(
+    Object.fromEntries(data.event_schedule.sessions.map((s) => [s.id, s.mapsUrl]))
+  );
+
+  // Sinkronisasi input tautan video saat Undo/Redo mengubah data dari luar
+  useEffect(() => {
+    setVideoDraft(data.gallery.videoUrl);
+  }, [data.gallery.videoUrl]);
+
+  // Sinkronisasi input tautan Google Maps saat Undo/Redo mengubah sesi acara dari luar
+  useEffect(() => {
+    const nextMap = Object.fromEntries(
+      data.event_schedule.sessions.map((s) => [s.id, s.mapsUrl])
+    );
+    const prevMap = prevSessionMapsRef.current;
+
+    setMapsDrafts((currentDrafts) => {
+      let changed = false;
+      const updated: Record<string, string> = {};
+      for (const [sessionId, draftVal] of Object.entries(currentDrafts)) {
+        if (!(sessionId in nextMap) || prevMap[sessionId] !== nextMap[sessionId]) {
+          changed = true;
+          continue;
+        }
+        updated[sessionId] = draftVal;
+      }
+      return changed ? updated : currentDrafts;
+    });
+
+    prevSessionMapsRef.current = nextMap;
+  }, [data.event_schedule.sessions]);
 
   const photoLimit = TIER_PHOTO_LIMITS[tier];
   const framing = data.photoFraming ?? {
@@ -104,7 +138,7 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
     file: File | null,
     onResult: (dataUrl: string) => void
   ) => {
-    if (!file) return;
+    if (!file || uploading) return;
     setUploadError(null);
     setUploading(true);
     try {
@@ -115,6 +149,69 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
       setUploadError(err instanceof Error ? err.message : 'Gagal memproses foto.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleGalleryBatchUpload = async (selectedFiles: File[]) => {
+    if (selectedFiles.length === 0 || uploading) return;
+    const g = data.gallery;
+    const availableSlots = Math.max(0, photoLimit - g.photos.length);
+    if (availableSlots <= 0) {
+      setUploadError('Batas kuota foto paket sudah tercapai.');
+      return;
+    }
+
+    const filesToProcess = selectedFiles.slice(0, availableSlots);
+    const skippedCount = selectedFiles.length - filesToProcess.length;
+
+    setUploadError(null);
+    setUploading(true);
+    setUploadProgress({ current: 1, total: filesToProcess.length });
+
+    try {
+      const { results, errors } = await downscaleImageFilesSequential(filesToProcess, {
+        maxDimension: 800,
+        quality: 0.72,
+        onProgress: (current, total) => {
+          setUploadProgress({ current, total });
+        },
+      });
+
+      if (results.length > 0) {
+        const baseTimestamp = Date.now();
+        const newPhotos = results.map((url, idx) => ({
+          id: `g-${baseTimestamp}-${idx}`,
+          url,
+          caption: `Momen ${g.photos.length + idx + 1}`,
+        }));
+        onChange({
+          ...data,
+          gallery: {
+            ...g,
+            photos: [...g.photos, ...newPhotos],
+          },
+        });
+      }
+
+      const warnings: string[] = [];
+      if (skippedCount > 0) {
+        warnings.push(
+          `${skippedCount} foto dilewati karena melebihi sisa kuota paket (${availableSlots} slot).`
+        );
+      }
+      if (errors.length > 0) {
+        warnings.push(
+          errors.length === 1
+            ? errors[0]
+            : `${errors.length} foto gagal diproses: ${errors[0]}`
+        );
+      }
+      if (warnings.length > 0) {
+        setUploadError(warnings.join(' '));
+      }
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -238,18 +335,28 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
             <span className="mb-1.5 block text-xs font-medium text-neutral-700">
               Foto Sampul (Otomatis kompresi ringan maks. 800px)
             </span>
-            <label className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-4 py-3 text-xs font-medium text-neutral-700 hover:border-emerald-700 hover:bg-emerald-50/40">
+            <label
+              aria-disabled={uploading}
+              className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-xs font-medium ${
+                uploading
+                  ? 'cursor-not-allowed border-neutral-200 bg-neutral-100 text-neutral-400 opacity-75'
+                  : 'cursor-pointer border-neutral-300 bg-neutral-50 text-neutral-700 hover:border-emerald-700 hover:bg-emerald-50/40'
+              }`}
+            >
               <Upload className="h-4 w-4 text-emerald-800" aria-hidden="true" />
               <span>{uploading ? 'Mengompresi foto...' : 'Unggah Foto Sampul Baru'}</span>
               <input
                 type="file"
                 accept="image/*"
+                disabled={uploading}
                 className="sr-only"
-                onChange={(e) =>
-                  handleImageUpload(e.target.files?.[0] || null, (url) =>
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  e.target.value = '';
+                  void handleImageUpload(file, (url) =>
                     onChange({ ...data, cover: { ...c, coverPhoto: url } })
-                  )
-                }
+                  );
+                }}
               />
             </label>
             {uploadError && <p className="mt-1.5 text-xs text-red-600">{uploadError}</p>}
@@ -348,18 +455,30 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
               className="w-full min-h-[44px] rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
             />
           </div>
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
+          <label
+            aria-disabled={uploading}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-neutral-200 px-3.5 text-xs font-medium ${
+              uploading
+                ? 'cursor-not-allowed bg-neutral-100 text-neutral-400 opacity-75'
+                : 'cursor-pointer bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
+            }`}
+          >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ganti Foto Mempelai Pria (Maks. 800px)</span>
+            <span>
+              {uploading ? 'Mengompresi foto...' : 'Ganti Foto Mempelai Pria (Maks. 800px)'}
+            </span>
             <input
               type="file"
               accept="image/*"
+              disabled={uploading}
               className="sr-only"
-              onChange={(e) =>
-                handleImageUpload(e.target.files?.[0] || null, (url) =>
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                e.target.value = '';
+                void handleImageUpload(file, (url) =>
                   onChange({ ...data, couple_profile: { ...p, groomPhoto: url } })
-                )
-              }
+                );
+              }}
             />
           </label>
           <CropPositionToggle
@@ -404,18 +523,30 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
               className="w-full min-h-[44px] rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
             />
           </div>
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
+          <label
+            aria-disabled={uploading}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-neutral-200 px-3.5 text-xs font-medium ${
+              uploading
+                ? 'cursor-not-allowed bg-neutral-100 text-neutral-400 opacity-75'
+                : 'cursor-pointer bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
+            }`}
+          >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ganti Foto Mempelai Wanita (Maks. 800px)</span>
+            <span>
+              {uploading ? 'Mengompresi foto...' : 'Ganti Foto Mempelai Wanita (Maks. 800px)'}
+            </span>
             <input
               type="file"
               accept="image/*"
+              disabled={uploading}
               className="sr-only"
-              onChange={(e) =>
-                handleImageUpload(e.target.files?.[0] || null, (url) =>
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                e.target.value = '';
+                void handleImageUpload(file, (url) =>
                   onChange({ ...data, couple_profile: { ...p, bridePhoto: url } })
-                )
-              }
+                );
+              }}
             />
           </label>
           <CropPositionToggle
@@ -710,42 +841,41 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
         </div>
 
         <label
+          aria-disabled={remainingSlots === 0 || uploading}
           className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-xs font-medium ${
-            remainingSlots > 0
+            remainingSlots > 0 && !uploading
               ? 'cursor-pointer border-neutral-300 bg-neutral-50 text-neutral-700 hover:border-emerald-700'
               : 'cursor-not-allowed border-neutral-200 bg-neutral-100 text-neutral-400'
           }`}
         >
-          <Upload className="h-4 w-4" aria-hidden="true" />
-          <span>
-            {remainingSlots > 0
-              ? uploading
-                ? 'Mengompresi foto...'
-                : 'Tambah Foto Galeri (Kompresi Maks. 800px)'
-              : 'Batas kuota foto paket tercapai'}
+          <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span role={uploading ? 'status' : undefined}>
+            {uploading
+              ? uploadProgress
+                ? `Mengompresi foto ${uploadProgress.current} dari ${uploadProgress.total}...`
+                : 'Mengompresi foto...'
+              : remainingSlots > 0
+                ? 'Tambah Foto Galeri (Bisa Pilih Banyak, Maks. 800px)'
+                : 'Batas kuota foto paket tercapai'}
           </span>
           <input
             type="file"
             accept="image/*"
-            disabled={remainingSlots === 0}
+            multiple
+            disabled={remainingSlots === 0 || uploading}
             className="sr-only"
-            onChange={(e) =>
-              handleImageUpload(e.target.files?.[0] || null, (url) =>
-                onChange({
-                  ...data,
-                  gallery: {
-                    ...g,
-                    photos: [
-                      ...g.photos,
-                      { id: `g-${Date.now()}`, url, caption: `Momen ${g.photos.length + 1}` },
-                    ],
-                  },
-                })
-              )
-            }
+            onChange={(e) => {
+              const selected = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void handleGalleryBatchUpload(selected);
+            }}
           />
         </label>
-        {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
+        {uploadError && (
+          <p role="alert" className="text-xs text-red-600">
+            {uploadError}
+          </p>
+        )}
 
         <div className="border-t border-neutral-200 pt-4">
           <label htmlFor="ed-video-url" className="mb-1 block text-xs font-medium text-neutral-700">

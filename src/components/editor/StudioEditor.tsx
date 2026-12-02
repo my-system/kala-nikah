@@ -130,15 +130,63 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   // Publish toast state
   const [publishToast, setPublishToast] = useState<string | null>(null);
 
+  const AUTOSAVE_DEBOUNCE_MS = 1500;
   const autosaveTimerRef = useRef<number | null>(null);
   const currentDraft = history.present;
+  const latestDraftRef = useRef<InvitationData>(currentDraft);
+  const hasPendingSaveRef = useRef(false);
+  const onUpdateDraftRef = useRef(onUpdateDraft);
+  const isMountedRef = useRef(true);
+  onUpdateDraftRef.current = onUpdateDraft;
+  latestDraftRef.current = currentDraft;
+
   const activeThemeManifest =
     THEME_MANIFESTS[currentDraft.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
+
+  const flushPendingAutosave = (markSaved = true) => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    if (!hasPendingSaveRef.current) return;
+    const draftToSave = latestDraftRef.current;
+    const nextSlug = slugifyCouple(
+      draftToSave.cover.groomNickname,
+      draftToSave.cover.brideNickname
+    );
+    hasPendingSaveRef.current = false;
+    onUpdateDraftRef.current(draftToSave, nextSlug);
+    if (markSaved && isMountedRef.current) {
+      setSaveState('saved');
+    }
+  };
+
+  const scheduleAutosave = (nextDraft: InvitationData, delayMs: number) => {
+    latestDraftRef.current = nextDraft;
+    hasPendingSaveRef.current = true;
+    setSaveState('saving');
+
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+    }
+
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      flushPendingAutosave(true);
+    }, delayMs);
+  };
 
   // Sync external project replacement (e.g. fresh onboarding)
   useEffect(() => {
     if (project.draftJson !== history.present) {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      hasPendingSaveRef.current = false;
+      latestDraftRef.current = project.draftJson;
       setHistory(createHistory(project.draftJson));
+      setSaveState('saved');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
@@ -149,53 +197,43 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     return weddingAudio.subscribe(setPreviewingAudio);
   }, []);
 
-  // Cleanup audio on unmount
+  // Cleanup audio & flush pending autosave on unmount
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
+      flushPendingAutosave(false);
       weddingAudio.stop();
     };
   }, []);
 
   const commitDraftChange = (nextDraft: InvitationData) => {
     setHistory((prev) => pushHistory(prev, nextDraft, 30));
-    setSaveState('saving');
-
-    if (autosaveTimerRef.current !== null) {
-      window.clearTimeout(autosaveTimerRef.current);
-    }
-
-    autosaveTimerRef.current = window.setTimeout(() => {
-      const nextSlug = slugifyCouple(
-        nextDraft.cover.groomNickname,
-        nextDraft.cover.brideNickname
-      );
-      onUpdateDraft(nextDraft, nextSlug);
-      setSaveState('saved');
-    }, 380);
+    scheduleAutosave(nextDraft, AUTOSAVE_DEBOUNCE_MS);
   };
 
   const handleUndo = () => {
     if (history.past.length === 0) return;
     const nextHist = undoHistory(history);
     setHistory(nextHist);
-    setSaveState('saving');
-    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = window.setTimeout(() => {
-      onUpdateDraft(nextHist.present);
-      setSaveState('saved');
-    }, 250);
+    scheduleAutosave(nextHist.present, 300);
   };
 
   const handleRedo = () => {
     if (history.future.length === 0) return;
     const nextHist = redoHistory(history);
     setHistory(nextHist);
-    setSaveState('saving');
-    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = window.setTimeout(() => {
-      onUpdateDraft(nextHist.present);
-      setSaveState('saved');
-    }, 250);
+    scheduleAutosave(nextHist.present, 300);
+  };
+
+  const handleOpenGuestPreviewClick = () => {
+    flushPendingAutosave(true);
+    onOpenGuestPreview();
+  };
+
+  const handleBackToLandingClick = () => {
+    flushPendingAutosave(true);
+    onBackToLanding();
   };
 
   const handleSelectBlock = (blockId: BlockType) => {
@@ -344,11 +382,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   const handlePublishClick = () => {
     // Flush any pending draft immediately before publishing
-    const nextSlug = slugifyCouple(
-      currentDraft.cover.groomNickname,
-      currentDraft.cover.brideNickname
-    );
-    onUpdateDraft(currentDraft, nextSlug);
+    flushPendingAutosave(true);
     onPublishProject();
     setSaveState('saved');
     const msg = `Undangan berhasil diterbitkan sebagai Versi v${project.publishedVersion + 1}!`;
@@ -1057,7 +1091,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
           <button
             type="button"
-            onClick={onOpenGuestPreview}
+            onClick={handleOpenGuestPreviewClick}
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-4 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
           >
             <Globe className="h-4 w-4 text-emerald-800" aria-hidden="true" />
@@ -1194,7 +1228,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={onBackToLanding}
+            onClick={handleBackToLandingClick}
             aria-label="Kembali ke beranda KalaNikah"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
           >
@@ -1241,7 +1275,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           </button>
           <button
             type="button"
-            onClick={onOpenGuestPreview}
+            onClick={handleOpenGuestPreviewClick}
             className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-900 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap sm:px-3.5"
           >
             <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
