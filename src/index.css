@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-inv-canvas: var(--inv-canvas);
+  --color-inv-surface: var(--inv-surface);
+  --color-inv-ink: var(--inv-ink);
+  --color-inv-ink-muted: var(--inv-ink-muted);
+  --color-inv-accent: var(--inv-accent);
+  --color-inv-accent-contrast: var(--inv-accent-contrast);
+  --color-inv-border: var(--inv-border);
+  --font-inv-display: var(--inv-font-display);
+  --font-inv-body: var(--inv-font-body);
+}
+
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -84,7 +96,7 @@
 }
 
 /* ==========================================================================
-   KalaNikah Theme Token Engine — 6 Indonesian Themes Scoped per [data-theme]
+   KalaNikah Theme Token Engine — 9 Indonesian Themes Scoped per [data-theme]
    ========================================================================== */
 
 /* Theme 1: Minimalis Japandi */
@@ -351,6 +363,294 @@
   --inv-border: oklch(0.43 0.052 262);
 }
 
+/* Theme 7: Adat Sunda Melati 2.5D */
+[data-theme="adat-sunda-melati"] {
+  --inv-canvas: oklch(0.974 0.012 96);
+  --inv-surface: oklch(0.996 0.005 96);
+  --inv-ink: oklch(0.24 0.032 162);
+  --inv-ink-muted: oklch(0.45 0.028 160);
+  --inv-accent: oklch(0.42 0.075 160);
+  --inv-accent-contrast: oklch(0.985 0.006 96);
+  --inv-border: oklch(0.85 0.024 106);
+  --inv-font-display: 'DM Serif Display', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 20px;
+}
+
+[data-theme="adat-sunda-melati"][data-palette="priangan-zamrud"] {
+  --inv-canvas: oklch(0.966 0.016 92);
+  --inv-surface: oklch(0.994 0.008 92);
+  --inv-ink: oklch(0.25 0.036 156);
+  --inv-ink-muted: oklch(0.46 0.03 148);
+  --inv-accent: oklch(0.48 0.095 76);
+  --inv-accent-contrast: oklch(0.985 0.008 92);
+  --inv-border: oklch(0.84 0.03 86);
+}
+
+[data-theme="adat-sunda-melati"][data-palette="sunda-malam"] {
+  --inv-canvas: oklch(0.21 0.038 164);
+  --inv-surface: oklch(0.26 0.042 164);
+  --inv-ink: oklch(0.95 0.015 90);
+  --inv-ink-muted: oklch(0.79 0.024 96);
+  --inv-accent: oklch(0.79 0.095 84);
+  --inv-accent-contrast: oklch(0.19 0.036 164);
+  --inv-border: oklch(0.42 0.05 156);
+}
+
+[data-theme="adat-sunda-melati"][data-palette="gading-sutra"] {
+  --inv-canvas: oklch(0.972 0.013 72);
+  --inv-surface: oklch(0.996 0.006 72);
+  --inv-ink: oklch(0.24 0.026 36);
+  --inv-ink-muted: oklch(0.46 0.026 42);
+  --inv-accent: oklch(0.46 0.082 34);
+  --inv-accent-contrast: oklch(0.985 0.006 72);
+  --inv-border: oklch(0.86 0.024 66);
+}
+
+/* Theme 8: Adat Bali Pawiwahan 2.5D */
+[data-theme="adat-bali-pawiwahan"] {
+  --inv-canvas: oklch(0.21 0.034 32);
+  --inv-surface: oklch(0.26 0.038 34);
+  --inv-ink: oklch(0.95 0.018 82);
+  --inv-ink-muted: oklch(0.78 0.028 74);
+  --inv-accent: oklch(0.77 0.118 78);
+  --inv-accent-contrast: oklch(0.19 0.032 32);
+  --inv-border: oklch(0.44 0.058 48);
+  --inv-font-display: 'Cinzel', Georgia, serif;
+  --inv-font-body: 'DM Sans', system-ui, sans-serif;
+  --inv-radius-card: 14px;
+}
+
+[data-theme="adat-bali-pawiwahan"][data-palette="ubud-senja"] {
+  --inv-canvas: oklch(0.962 0.018 64);
+  --inv-surface: oklch(0.992 0.009 64);
+  --inv-ink: oklch(0.24 0.034 34);
+  --inv-ink-muted: oklch(0.46 0.032 38);
+  --inv-accent: oklch(0.47 0.115 36);
+  --inv-accent-contrast: oklch(0.985 0.008 72);
+  --inv-border: oklch(0.84 0.034 58);
+}
+
+[data-theme="adat-bali-pawiwahan"][data-palette="candi-hitam"] {
+  --inv-canvas: oklch(0.18 0.008 65);
+  --inv-surface: oklch(0.23 0.012 65);
+  --inv-ink: oklch(0.95 0.014 82);
+  --inv-ink-muted: oklch(0.77 0.02 78);
+  --inv-accent: oklch(0.78 0.116 80);
+  --inv-accent-contrast: oklch(0.17 0.01 65);
+  --inv-border: oklch(0.41 0.044 74);
+}
+
+[data-theme="adat-bali-pawiwahan"][data-palette="sandat-gading"] {
+  --inv-canvas: oklch(0.968 0.018 96);
+  --inv-surface: oklch(0.994 0.008 96);
+  --inv-ink: oklch(0.24 0.024 88);
+  --inv-ink-muted: oklch(0.46 0.026 88);
+  --inv-accent: oklch(0.47 0.092 84);
+  --inv-accent-contrast: oklch(0.985 0.008 94);
+  --inv-border: oklch(0.85 0.032 90);
+}
+
+/* Theme 9: Editorial Monokrom */
+[data-theme="editorial-monokrom"] {
+  --inv-canvas: oklch(0.17 0.003 90);
+  --inv-surface: oklch(0.22 0.004 90);
+  --inv-ink: oklch(0.96 0.004 90);
+  --inv-ink-muted: oklch(0.76 0.006 90);
+  --inv-accent: oklch(0.88 0.01 88);
+  --inv-accent-contrast: oklch(0.16 0.004 90);
+  --inv-border: oklch(0.36 0.006 90);
+  --inv-font-display: 'Instrument Serif', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 6px;
+}
+
+[data-theme="editorial-monokrom"][data-palette="paper-ink"] {
+  --inv-canvas: oklch(0.982 0.003 90);
+  --inv-surface: oklch(0.998 0.001 90);
+  --inv-ink: oklch(0.18 0.004 90);
+  --inv-ink-muted: oklch(0.45 0.005 90);
+  --inv-accent: oklch(0.22 0.004 90);
+  --inv-accent-contrast: oklch(0.985 0.002 90);
+  --inv-border: oklch(0.86 0.005 90);
+}
+
+[data-theme="editorial-monokrom"][data-palette="warm-sepia"] {
+  --inv-canvas: oklch(0.96 0.012 78);
+  --inv-surface: oklch(0.992 0.006 78);
+  --inv-ink: oklch(0.23 0.02 62);
+  --inv-ink-muted: oklch(0.46 0.02 64);
+  --inv-accent: oklch(0.44 0.048 60);
+  --inv-accent-contrast: oklch(0.985 0.006 78);
+  --inv-border: oklch(0.85 0.018 74);
+}
+
+[data-theme="editorial-monokrom"][data-palette="slate-gallery"] {
+  --inv-canvas: oklch(0.965 0.006 250);
+  --inv-surface: oklch(0.996 0.002 250);
+  --inv-ink: oklch(0.22 0.022 258);
+  --inv-ink-muted: oklch(0.46 0.02 255);
+  --inv-accent: oklch(0.32 0.035 256);
+  --inv-accent-contrast: oklch(0.985 0.003 250);
+  --inv-border: oklch(0.86 0.012 252);
+}
+
+/* Theme 10: Pendopo Cahaya — Royal 2.5D (Cinematic Dark Luxury) */
+[data-theme="pendopo-cahaya-cinematic"] {
+  --inv-canvas: oklch(0.155 0.024 170);
+  --inv-surface: oklch(0.21 0.024 168 / 0.84);
+  --inv-ink: oklch(0.958 0.013 84);
+  --inv-ink-muted: oklch(0.79 0.018 82);
+  --inv-accent: oklch(0.815 0.092 80);
+  --inv-accent-contrast: oklch(0.145 0.02 170);
+  --inv-border: oklch(0.815 0.092 80 / 0.28);
+  --inv-font-display: 'Instrument Serif', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 18px;
+}
+
+[data-theme="pendopo-cahaya-cinematic"][data-palette="sogan-keraton"] {
+  --inv-canvas: oklch(0.165 0.022 52);
+  --inv-surface: oklch(0.22 0.025 54 / 0.84);
+  --inv-ink: oklch(0.955 0.015 80);
+  --inv-ink-muted: oklch(0.79 0.02 74);
+  --inv-accent: oklch(0.82 0.098 78);
+  --inv-accent-contrast: oklch(0.15 0.02 52);
+  --inv-border: oklch(0.82 0.098 78 / 0.28);
+}
+
+[data-theme="pendopo-cahaya-cinematic"][data-palette="midnight-pendopo"] {
+  --inv-canvas: oklch(0.16 0.026 258);
+  --inv-surface: oklch(0.215 0.028 258 / 0.84);
+  --inv-ink: oklch(0.956 0.01 84);
+  --inv-ink-muted: oklch(0.785 0.016 250);
+  --inv-accent: oklch(0.82 0.084 82);
+  --inv-accent-contrast: oklch(0.15 0.022 258);
+  --inv-border: oklch(0.82 0.084 82 / 0.28);
+}
+
+[data-theme="pendopo-cahaya-cinematic"][data-palette="velvet-champagne"] {
+  --inv-canvas: oklch(0.162 0.028 356);
+  --inv-surface: oklch(0.218 0.03 356 / 0.84);
+  --inv-ink: oklch(0.958 0.012 78);
+  --inv-ink-muted: oklch(0.79 0.018 14);
+  --inv-accent: oklch(0.825 0.088 78);
+  --inv-accent-contrast: oklch(0.15 0.022 356);
+  --inv-border: oklch(0.825 0.088 78 / 0.28);
+}
+
+/* Theme 11: Layar Kisah — Editorial Film (Vogue Wedding / 35mm Cinema) */
+[data-theme="layar-kisah-cinema"] {
+  --inv-canvas: #121110;
+  --inv-surface: oklch(0.21 0.005 64);
+  --inv-paper-surface: oklch(0.958 0.011 84);
+  --inv-paper-ink: oklch(0.175 0.005 60);
+  --inv-paper-muted: oklch(0.43 0.009 64);
+  --inv-paper-border: oklch(0.84 0.014 78);
+  --inv-ink: oklch(0.958 0.011 84);
+  --inv-ink-muted: oklch(0.76 0.012 76);
+  --inv-accent: oklch(0.835 0.028 78);
+  --inv-accent-contrast: oklch(0.155 0.005 60);
+  --inv-border: oklch(0.835 0.022 78 / 0.24);
+  --inv-font-display: 'Instrument Serif', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 4px;
+}
+
+[data-theme="layar-kisah-cinema"][data-palette="silver-noir"] {
+  --inv-canvas: #101113;
+  --inv-surface: oklch(0.2 0.004 260);
+  --inv-paper-surface: oklch(0.962 0.004 260);
+  --inv-paper-ink: oklch(0.17 0.005 260);
+  --inv-paper-muted: oklch(0.43 0.006 260);
+  --inv-paper-border: oklch(0.85 0.006 260);
+  --inv-ink: oklch(0.96 0.004 260);
+  --inv-ink-muted: oklch(0.755 0.007 260);
+  --inv-accent: oklch(0.85 0.008 260);
+  --inv-accent-contrast: oklch(0.15 0.004 260);
+  --inv-border: oklch(0.85 0.008 260 / 0.24);
+}
+
+[data-theme="layar-kisah-cinema"][data-palette="warm-kodak"] {
+  --inv-canvas: #171310;
+  --inv-surface: oklch(0.225 0.014 58);
+  --inv-paper-surface: oklch(0.96 0.016 78);
+  --inv-paper-ink: oklch(0.19 0.015 54);
+  --inv-paper-muted: oklch(0.45 0.016 58);
+  --inv-paper-border: oklch(0.85 0.02 72);
+  --inv-ink: oklch(0.96 0.014 78);
+  --inv-ink-muted: oklch(0.775 0.018 70);
+  --inv-accent: oklch(0.825 0.052 74);
+  --inv-accent-contrast: oklch(0.16 0.012 54);
+  --inv-border: oklch(0.825 0.048 74 / 0.26);
+}
+
+[data-theme="layar-kisah-cinema"][data-palette="ivory-magazine"] {
+  --inv-canvas: oklch(0.962 0.01 84);
+  --inv-surface: oklch(0.992 0.005 84);
+  --inv-paper-surface: oklch(0.175 0.005 60);
+  --inv-paper-ink: oklch(0.958 0.01 84);
+  --inv-paper-muted: oklch(0.76 0.012 76);
+  --inv-paper-border: oklch(0.36 0.01 70);
+  --inv-ink: oklch(0.175 0.006 60);
+  --inv-ink-muted: oklch(0.43 0.009 64);
+  --inv-accent: oklch(0.21 0.008 60);
+  --inv-accent-contrast: oklch(0.97 0.008 84);
+  --inv-border: oklch(0.84 0.014 78);
+}
+
+/* Theme 12: Ranah Minang — Diorama 2.5D (Toile de Jouy Maroon Etching) */
+[data-theme="ranah-minang-diorama"] {
+  --inv-canvas: #F5EADA;
+  --inv-surface: #FFFBF4;
+  --inv-ink: #4A141A;
+  --inv-ink-muted: #764442;
+  --inv-accent: #7A1A22;
+  --inv-accent-contrast: #FFF9F2;
+  --inv-border: #D9BFA8;
+  --inv-gold: #C89B46;
+  --inv-diorama-band: #68131B;
+  --inv-font-display: 'Instrument Serif', Georgia, serif;
+  --inv-font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --inv-radius-card: 16px;
+}
+
+[data-theme="ranah-minang-diorama"][data-palette="sogan-ranah"] {
+  --inv-canvas: #F4EBDD;
+  --inv-surface: #FDF9F1;
+  --inv-ink: #382114;
+  --inv-ink-muted: #6E4F3D;
+  --inv-accent: #784220;
+  --inv-accent-contrast: #FFF9F0;
+  --inv-border: #D7C2A8;
+  --inv-gold: #C79A43;
+  --inv-diorama-band: #4A2814;
+}
+
+[data-theme="ranah-minang-diorama"][data-palette="zamrud-padang"] {
+  --inv-canvas: #F1EFE4;
+  --inv-surface: #FCFBF5;
+  --inv-ink: #1A3229;
+  --inv-ink-muted: #456256;
+  --inv-accent: #1E5643;
+  --inv-accent-contrast: #FBF9F2;
+  --inv-border: #C7D0C5;
+  --inv-gold: #C29842;
+  --inv-diorama-band: #163E31;
+}
+
+[data-theme="ranah-minang-diorama"][data-palette="beludru-marun"] {
+  --inv-canvas: #2B0E13;
+  --inv-surface: #3C171E;
+  --inv-ink: #F9EFE4;
+  --inv-ink-muted: #DFC7B8;
+  --inv-accent: #D7AD5C;
+  --inv-accent-contrast: #280D11;
+  --inv-border: #63313A;
+  --inv-gold: #E0B866;
+  --inv-diorama-band: #1E090D;
+}
+
 /* Font pairing overrides */
 [data-font-pair="editorial-serif"] {
   --inv-font-display: 'Instrument Serif', Georgia, serif;
@@ -549,6 +849,390 @@
   );
 }
 
+@keyframes invLightboxShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.lightbox-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.lightbox-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.11) 48%,
+    rgba(255, 255, 255, 0.16) 52%,
+    transparent 82%
+  );
+  animation: invLightboxShimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes invAmbientGoldDust {
+  0% {
+    transform: translate3d(0, 14px, 0) scale(0.85);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.62;
+  }
+  65% {
+    transform: translate3d(10px, -28px, 0) scale(1.1);
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate3d(-6px, -56px, 0) scale(0.8);
+    opacity: 0;
+  }
+}
+
+.cinematic-gold-dust-mote {
+  animation-name: invAmbientGoldDust;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+  box-shadow: 0 0 8px 1px color-mix(in oklch, var(--inv-accent) 48%, transparent);
+}
+
+@keyframes invCinemaRingPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.cinema-ring-pulse {
+  animation: invCinemaRingPulse 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.cinema-filmstrip-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cinema-filmstrip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Ranah Minang 2.5D Diorama GPU Keyframes */
+@keyframes dioramaWingLeft {
+  0%,
+  100% {
+    transform: perspective(260px) rotateY(10deg);
+  }
+  50% {
+    transform: perspective(260px) rotateY(70deg);
+  }
+}
+
+@keyframes dioramaWingRight {
+  0%,
+  100% {
+    transform: perspective(260px) rotateY(-10deg);
+  }
+  50% {
+    transform: perspective(260px) rotateY(-70deg);
+  }
+}
+
+@keyframes dioramaPalmSwayLeft {
+  0%,
+  100% {
+    transform: rotate(-1.2deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(1.4deg) translate3d(4px, 0, 0);
+  }
+}
+
+@keyframes dioramaPalmSwayRight {
+  0%,
+  100% {
+    transform: rotate(1.2deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(-1.4deg) translate3d(-4px, 0, 0);
+  }
+}
+
+.diorama-wing-left {
+  transform-origin: 50% 50%;
+  animation: dioramaWingLeft 0.34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.diorama-wing-right {
+  transform-origin: 50% 50%;
+  animation: dioramaWingRight 0.34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.diorama-palm-sway-left {
+  transform-origin: bottom left;
+  animation: dioramaPalmSwayLeft 7.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.diorama-palm-sway-right {
+  transform-origin: bottom right;
+  animation: dioramaPalmSwayRight 8.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.diorama-floral-mask {
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, rgba(0, 0, 0, 0.88) 46%, #000000 62%, #000000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 26%, rgba(0, 0, 0, 0.88) 46%, #000000 62%, #000000 100%);
+}
+
+/* Pendopo Cahaya & Layar Kisah Flagship Stage GPU Keyframes */
+@keyframes pendopoLanternSway {
+  0%,
+  100% {
+    transform: rotate(-2.6deg);
+  }
+  50% {
+    transform: rotate(2.6deg);
+  }
+}
+
+@keyframes pendopoBlencongPulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.68;
+  }
+}
+
+@keyframes cinemaSprocketScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -48px, 0);
+  }
+}
+
+@keyframes cinemaApertureFlicker {
+  0%,
+  100% {
+    opacity: 0.98;
+  }
+  35% {
+    opacity: 0.92;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+
+.pendopo-lantern-sway-left {
+  transform-origin: top center;
+  animation: pendopoLanternSway 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pendopo-lantern-sway-right {
+  transform-origin: top center;
+  animation: pendopoLanternSway 6.1s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.pendopo-blencong-pulse {
+  animation: pendopoBlencongPulse 4.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.cinema-sprocket-scroll {
+  animation: cinemaSprocketScroll 1.15s linear infinite;
+  will-change: transform;
+}
+
+.cinema-aperture-flicker {
+  animation: cinemaApertureFlicker 0.24s steps(2, end) infinite;
+  will-change: opacity;
+}
+
+/* Pendopo Cahaya subtle organic candlelight ambient pulse (GPU transform + opacity only) */
+@keyframes pendopoCandlelightPrimary {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.97);
+    opacity: 0.28;
+  }
+  22% {
+    transform: translate3d(2px, -3px, 0) scale(1.03);
+    opacity: 0.44;
+  }
+  41% {
+    transform: translate3d(-1px, 1px, 0) scale(0.99);
+    opacity: 0.34;
+  }
+  67% {
+    transform: translate3d(1px, -4px, 0) scale(1.05);
+    opacity: 0.48;
+  }
+  84% {
+    transform: translate3d(-2px, -1px, 0) scale(1.0);
+    opacity: 0.32;
+  }
+}
+
+@keyframes pendopoCandlelightSecondary {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.02);
+    opacity: 0.18;
+  }
+  31% {
+    transform: translate3d(-3px, -2px, 0) scale(0.96);
+    opacity: 0.32;
+  }
+  58% {
+    transform: translate3d(2px, -4px, 0) scale(1.06);
+    opacity: 0.38;
+  }
+  79% {
+    transform: translate3d(0, 2px, 0) scale(0.98);
+    opacity: 0.22;
+  }
+}
+
+.pendopo-candlelight-primary {
+  animation: pendopoCandlelightPrimary 5.3s cubic-bezier(0.37, 0.08, 0.63, 0.92) infinite;
+  will-change: transform, opacity;
+}
+
+.pendopo-candlelight-secondary {
+  animation: pendopoCandlelightSecondary 6.7s cubic-bezier(0.28, 0.12, 0.72, 0.88) infinite;
+  will-change: transform, opacity;
+}
+
+.pendopo-candlelight-tertiary {
+  animation: pendopoCandlelightPrimary 7.9s cubic-bezier(0.32, 0.06, 0.68, 0.94) infinite reverse;
+  will-change: transform, opacity;
+}
+
+/* Layar Kisah velocity-reactive 35mm film grain subtle projector micro-flicker */
+@keyframes cinemaGrainMicroFlicker {
+  0% {
+    opacity: calc(var(--cinema-flicker-boost, 0) * 0.45);
+  }
+  33% {
+    opacity: calc(var(--cinema-flicker-boost, 0) * 1);
+  }
+  66% {
+    opacity: calc(var(--cinema-flicker-boost, 0) * 0.65);
+  }
+  100% {
+    opacity: calc(var(--cinema-flicker-boost, 0) * 0.85);
+  }
+}
+
+.cinema-grain-flicker-veil {
+  animation: cinemaGrainMicroFlicker 0.18s steps(3, end) infinite;
+  will-change: opacity;
+}
+
+/* ==========================================================================
+   Framer-Motion-Inspired CSS Stagger Choreography System
+   Mirrors `staggerChildren`, `delayChildren`, `staggerDirection`, and
+   `hidden` -> `visible` variant orchestration via GPU-only CSS transitions.
+   ========================================================================== */
+.fm-stagger-container {
+  --fm-stagger-step: 75ms;
+  --fm-stagger-delay-children: 50ms;
+  --fm-stagger-duration: 620ms;
+  --fm-stagger-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fm-stagger-item,
+.fm-stagger-container.fm-stagger-auto-children > * {
+  transition-property: opacity, transform;
+  transition-duration: var(--fm-stagger-duration, 620ms);
+  transition-timing-function: var(--fm-stagger-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  transition-delay: var(
+    --fm-stagger-delay,
+    calc(var(--fm-stagger-delay-children, 50ms) + var(--fm-stagger-index, 0) * var(--fm-stagger-step, 75ms))
+  );
+  will-change: transform, opacity;
+}
+
+/* Automatic direct-child index progression (pure CSS class staggering) */
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(1) { --fm-stagger-index: 0; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(2) { --fm-stagger-index: 1; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(3) { --fm-stagger-index: 2; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(4) { --fm-stagger-index: 3; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(5) { --fm-stagger-index: 4; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(6) { --fm-stagger-index: 5; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(7) { --fm-stagger-index: 6; }
+.fm-stagger-container.fm-stagger-auto-children > *:nth-child(n + 8) { --fm-stagger-index: 7; }
+
+/* Hidden variant states (per aesthetic preset) */
+.fm-stagger-item-hidden.fm-stagger-preset-editorial,
+.fm-stagger-container.fm-stagger-auto-children.fm-stagger-hidden.fm-stagger-preset-editorial > * {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+}
+
+.fm-stagger-item-hidden.fm-stagger-preset-ceremonial,
+.fm-stagger-container.fm-stagger-auto-children.fm-stagger-hidden.fm-stagger-preset-ceremonial > * {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.975);
+}
+
+.fm-stagger-item-hidden.fm-stagger-preset-cinema,
+.fm-stagger-container.fm-stagger-auto-children.fm-stagger-hidden.fm-stagger-preset-cinema > * {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(1.015);
+}
+
+.fm-stagger-item-hidden.fm-stagger-preset-cascade,
+.fm-stagger-container.fm-stagger-auto-children.fm-stagger-hidden.fm-stagger-preset-cascade > * {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0) scale(0.965);
+}
+
+/* Visible variant target state */
+.fm-stagger-item-visible,
+.fm-stagger-item-calm,
+.fm-stagger-container.fm-stagger-auto-children.fm-stagger-visible > *,
+.fm-stagger-container.fm-stagger-preset-calm > * {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.fm-stagger-item-calm,
+.fm-stagger-container.fm-stagger-preset-calm,
+.fm-stagger-container.fm-stagger-preset-calm > * {
+  transition: none;
+  will-change: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-calm,
   .animate-gate-left,
@@ -557,9 +1241,39 @@
   .animate-float-particle,
   .animate-botanical-sway,
   .animate-gentle-float,
-  .royal-gold-shimmer::after {
+  .royal-gold-shimmer::after,
+  .lightbox-shimmer::after,
+  .cinematic-gold-dust-mote,
+  .cinematic-foil-sheen,
+  .cinema-ring-pulse,
+  .diorama-wing-left,
+  .diorama-wing-right,
+  .diorama-palm-sway-left,
+  .diorama-palm-sway-right,
+  .pendopo-lantern-sway-left,
+  .pendopo-lantern-sway-right,
+  .pendopo-blencong-pulse,
+  .pendopo-candlelight-primary,
+  .pendopo-candlelight-secondary,
+  .pendopo-candlelight-tertiary,
+  .cinema-sprocket-scroll,
+  .cinema-aperture-flicker,
+  .cinema-grain-flicker-veil,
+  .fm-stagger-item,
+  .fm-stagger-container.fm-stagger-auto-children > * {
     animation: none !important;
     transition: none !important;
+  }
+
+  .fm-stagger-item-hidden,
+  .fm-stagger-container.fm-stagger-auto-children.fm-stagger-hidden > * {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .cinematic-gold-dust,
+  .pendopo-candlelight-backdrop {
+    display: none !important;
   }
 
   .royal-3d-card {

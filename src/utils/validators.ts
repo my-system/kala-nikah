@@ -1,4 +1,4 @@
-import type { DomainMode } from '../types/invitation';
+import type { DomainMode, GuestItem, RsvpWish } from '../types/invitation';
 
 export interface ValidationResult {
   valid: boolean;
@@ -492,3 +492,114 @@ export function buildIcsContent(params: CalendarEventParams): string {
 
   return `${lines.join('\r\n')}\r\n`;
 }
+
+export interface ParsedBulkGuest {
+  name: string;
+  phone: string;
+  group: string;
+}
+
+/**
+ * Parses multi-line pasted guest lists into structured guest records.
+ * Supports either one name per line ("Bapak Hendra & Ibu") or comma/semicolon-separated
+ * values ("Nama, Nomor WA (opsional), Grup (opsional)"). Strips light bullets/numbering,
+ * enforces length caps, cleans phone numbers to digits, and deduplicates names case-insensitively.
+ */
+export function parseBulkGuestLines(
+  rawText: string,
+  defaultGroup = 'Tamu Undangan'
+): ParsedBulkGuest[] {
+  const safeDefaultGroup = (defaultGroup.trim() || 'Tamu Undangan').slice(0, 40);
+  const lines = rawText.split(/\r?\n/);
+  const seenNames = new Set<string>();
+  const results: ParsedBulkGuest[] = [];
+
+  for (const rawLine of lines) {
+    // Remove leading whitespace and lightweight bullets or list numbers (e.g. "- ", "• ", "1. ", "2) ")
+    const stripped = rawLine
+      .trim()
+      .replace(/^(?:[-*•▪◦–—]+|\d+[.)])\s+/, '')
+      .trim();
+
+    if (!stripped) continue;
+
+    const parts = stripped.split(/[;,]/).map((part) => part.trim());
+    const name = (parts[0] || '').slice(0, 80).trim();
+    if (!name) continue;
+
+    const dedupeKey = name.toLowerCase();
+    if (seenNames.has(dedupeKey)) continue;
+    seenNames.add(dedupeKey);
+
+    const phone = (parts[1] || '').replace(/\D/g, '');
+    const parsedGroup = (parts[2] || '').trim();
+    const group = (parsedGroup || safeDefaultGroup).slice(0, 40);
+
+    results.push({ name, phone, group });
+  }
+
+  return results;
+}
+
+/**
+ * Escapes a single CSV cell per RFC 4180 and neutralizes CSV Formula Injection
+ * by prefixing cells beginning with =, +, -, or @ with a single quote.
+ */
+function escapeCsvCell(rawValue: string): string {
+  const normalized = rawValue.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const safeValue = /^[=+\-@]/.test(normalized) ? `'${normalized}` : normalized;
+  const escaped = safeValue.replace(/"/g, '""');
+  return `"${escaped}"`;
+}
+
+/**
+ * Generates an Excel-ready UTF-8 BOM CSV export combining the guest list with
+ * case-insensitive matched RSVP status, guest count, and wish messages.
+ */
+export function buildGuestsCsv(guests: GuestItem[], wishes: RsvpWish[]): string {
+  const wishByName = new Map<string, RsvpWish>();
+  for (const wish of wishes) {
+    const key = wish.guestName.trim().toLowerCase();
+    if (key && !wishByName.has(key)) {
+      wishByName.set(key, wish);
+    }
+  }
+
+  const header = [
+    'Nama Tamu',
+    'Grup',
+    'Nomor WA',
+    'Status Kirim WA',
+    'Waktu QR Check-in',
+    'Status RSVP',
+    'Jumlah Tamu RSVP',
+    'Ucapan',
+  ].join(',');
+
+  const rows = guests.map((guest) => {
+    const matchedWish = wishByName.get(guest.name.trim().toLowerCase());
+    const attendanceLabel = matchedWish
+      ? matchedWish.attendance === 'hadir'
+        ? 'Hadir'
+        : matchedWish.attendance === 'ragu'
+        ? 'Masih Ragu'
+        : 'Berhalangan'
+      : 'Belum Konfirmasi';
+
+    const cells = [
+      guest.name,
+      guest.group,
+      guest.phone,
+      guest.sent ? 'Sudah Dikirim' : 'Belum Dikirim',
+      guest.checkedInAt ?? '',
+      attendanceLabel,
+      matchedWish ? String(matchedWish.guestCount) : '',
+      matchedWish ? matchedWish.message : '',
+    ];
+
+    return cells.map(escapeCsvCell).join(',');
+  });
+
+  return `\uFEFF${[header, ...rows].join('\r\n')}`;
+}
+

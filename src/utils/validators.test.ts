@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildGoogleCalendarUrl,
   buildGuestInviteUrl,
+  buildGuestsCsv,
   buildIcsContent,
   buildWhatsAppMessage,
   computeCountdown,
@@ -10,6 +11,7 @@ import {
   formatIndonesianDate,
   isHoneypotTriggered,
   isLiveStreamingUrl,
+  parseBulkGuestLines,
   pushHistory,
   redoHistory,
   sanitizeWishMessage,
@@ -164,3 +166,103 @@ test('Countdown, Indonesian date formatter, and WhatsApp invite link builder', (
   const waText = buildWhatsAppMessage('Halo [Nama Tamu], buka [Link Undangan]', 'Budi', paidUrl);
   assert.equal(waText, `Halo Budi, buka ${paidUrl}`);
 });
+
+test('parseBulkGuestLines parses name-only and comma/semicolon lines, strips bullets/numbers, and deduplicates case-insensitively', () => {
+  const input = [
+    '',
+    '  - Bapak Hendra & Ibu  ',
+    '• Ibu Sari, 0812-3456-7890, Keluarga',
+    '1. Mas Dimas; +62 813 9988 7766; Kantor',
+    '2) bapak hendra & ibu',
+    '   ',
+    '3. Mbak Rina, , Sahabat Lama',
+    `${'A'.repeat(95)}, 08112233, ${'G'.repeat(55)}`,
+  ].join('\n');
+
+  const parsed = parseBulkGuestLines(input, 'Sahabat');
+  assert.equal(parsed.length, 5);
+
+  assert.deepEqual(parsed[0], {
+    name: 'Bapak Hendra & Ibu',
+    phone: '',
+    group: 'Sahabat',
+  });
+  assert.deepEqual(parsed[1], {
+    name: 'Ibu Sari',
+    phone: '081234567890',
+    group: 'Keluarga',
+  });
+  assert.deepEqual(parsed[2], {
+    name: 'Mas Dimas',
+    phone: '6281399887766',
+    group: 'Kantor',
+  });
+  assert.deepEqual(parsed[3], {
+    name: 'Mbak Rina',
+    phone: '',
+    group: 'Sahabat Lama',
+  });
+  assert.equal(parsed[4].name.length, 80);
+  assert.equal(parsed[4].phone, '08112233');
+  assert.equal(parsed[4].group.length, 40);
+});
+
+test('buildGuestsCsv includes UTF-8 BOM, matches RSVP case-insensitively, escapes quotes/commas, and blocks CSV formula injection', () => {
+  const guests = [
+    {
+      id: 'g1',
+      name: 'Ibu Sari, S.Pd',
+      group: 'Keluarga',
+      phone: '081234567890',
+      sent: true,
+      checkedInAt: '2026-12-19T02:15:00.000Z',
+    },
+    {
+      id: 'g2',
+      name: '=HYPERLINK("https://evil.site","Klik")',
+      group: '@VIP',
+      phone: '+62811',
+      sent: false,
+      checkedInAt: null,
+    },
+  ];
+
+  const wishes = [
+    {
+      id: 'w1',
+      guestName: 'ibu sari, s.pd',
+      attendance: 'hadir' as const,
+      guestCount: 2,
+      message: 'Selamat menempuh hidup baru, "bahagia" selalu!',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      hidden: false,
+    },
+    {
+      id: 'w2',
+      guestName: '=HYPERLINK("https://evil.site","Klik")',
+      attendance: 'ragu' as const,
+      guestCount: 1,
+      message: '=CMD|"/C calc"!A0',
+      createdAt: '2026-12-11T10:00:00.000Z',
+      hidden: false,
+    },
+  ];
+
+  const csv = buildGuestsCsv(guests, wishes);
+  assert.equal(csv.startsWith('\uFEFF'), true);
+
+  const lines = csv.slice(1).split('\r\n');
+  assert.equal(
+    lines[0],
+    'Nama Tamu,Grup,Nomor WA,Status Kirim WA,Waktu QR Check-in,Status RSVP,Jumlah Tamu RSVP,Ucapan'
+  );
+  assert.equal(
+    lines[1],
+    '"Ibu Sari, S.Pd","Keluarga","081234567890","Sudah Dikirim","2026-12-19T02:15:00.000Z","Hadir","2","Selamat menempuh hidup baru, ""bahagia"" selalu!"'
+  );
+  // Formula-injection prefixes (=, @, +) are safely neutralized with leading single quote
+  assert.equal(lines[2].startsWith('"\'=HYPERLINK(""https://evil.site"",""Klik"")","\'@VIP","\'+62811"'), true);
+  assert.equal(lines[2].includes('"\'=CMD|""/C calc""!A0"'), true);
+  assert.equal(lines[2].includes('"Masih Ragu","1"'), true);
+});
+

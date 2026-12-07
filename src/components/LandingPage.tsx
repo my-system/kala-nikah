@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   Leaf,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Zap,
 } from 'lucide-react';
 import type { ThemeId, TierId } from '../types/invitation';
@@ -14,6 +15,7 @@ import { ASSET_IMAGES, PRICING_PLANS, THEME_LIST, THEME_MANIFESTS } from '../dat
 import { createDefaultInvitationData } from '../data/defaultInvitation';
 import { calculateInvitationSavings, formatRupiah } from '../utils/colorMatcher';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
+import { PendopoGununganEmblem } from './renderer/CinematicStage';
 
 interface LandingPageProps {
   hasSavedDraft: boolean;
@@ -53,7 +55,46 @@ const STAGE_AMBIENCE: Record<ThemeId, { glow: string; pedestal: string; accent: 
     pedestal: 'from-[#1C1F26] via-[#15181E] to-[#0F1116]',
     accent: '#D4B270',
   },
+  'adat-sunda-melati': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(47, 102, 82, 0.26), rgba(248, 246, 241, 0) 68%)',
+    pedestal: 'from-[#EEF3EB] via-[#E5EDE3] to-[#DAE5D7]',
+    accent: '#2F6652',
+  },
+  'adat-bali-pawiwahan': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(216, 168, 85, 0.32), rgba(248, 246, 241, 0) 68%)',
+    pedestal: 'from-[#2D1D18] via-[#231612] to-[#1A100D]',
+    accent: '#D8A855',
+  },
+  'editorial-monokrom': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(160, 158, 152, 0.28), rgba(248, 246, 241, 0) 68%)',
+    pedestal: 'from-[#1F1F1E] via-[#171716] to-[#111110]',
+    accent: '#E5E2DC',
+  },
+  'pendopo-cahaya-cinematic': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(223, 193, 135, 0.36), rgba(12, 28, 23, 0) 68%)',
+    pedestal: 'from-[#122620] via-[#0C1C17] to-[#081310]',
+    accent: '#DFC187',
+  },
+  'layar-kisah-cinema': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(212, 199, 180, 0.3), rgba(18, 17, 16, 0) 68%)',
+    pedestal: 'from-[#1C1B19] via-[#141312] to-[#0C0B0A]',
+    accent: '#D4C7B4',
+  },
+  'ranah-minang-diorama': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(164, 56, 62, 0.28), rgba(245, 234, 218, 0) 68%)',
+    pedestal: 'from-[#F3E6D5] via-[#EAD8C3] to-[#DFC8AF]',
+    accent: '#7A1A22',
+  },
 };
+
+type ThemeFilterTab = 'semua' | 'adat' | 'modern' | 'islami-royal';
+
+const THEME_FILTER_TABS: { id: ThemeFilterTab; label: string }[] = [
+  { id: 'semua', label: 'Semua' },
+  { id: 'adat', label: 'Adat Nusantara' },
+  { id: 'modern', label: 'Modern' },
+  { id: 'islami-royal', label: 'Islami & Royal' },
+];
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   hasSavedDraft,
@@ -64,7 +105,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [sandboxGroom, setSandboxGroom] = useState('Bagas');
   const [sandboxBride, setSandboxBride] = useState('Nadin');
   const [sandboxTheme, setSandboxTheme] = useState<ThemeId>('minimalis-japandi');
+  const [themeFilter, setThemeFilter] = useState<ThemeFilterTab>('semua');
   const [guestSliderCount, setGuestSliderCount] = useState(350);
+  const sandboxScrollRef = useRef<HTMLDivElement>(null);
+
+  const filteredThemes = useMemo(() => {
+    if (themeFilter === 'semua') return THEME_LIST;
+    if (themeFilter === 'islami-royal') {
+      return THEME_LIST.filter((t) => t.category === 'islami' || t.category === 'royal');
+    }
+    return THEME_LIST.filter((t) => t.category === themeFilter);
+  }, [themeFilter]);
 
   const savings = useMemo(
     () => calculateInvitationSavings(guestSliderCount, 149_000),
@@ -86,11 +137,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     };
   }, [sandboxGroom, sandboxBride, sandboxTheme]);
 
-  const stageTheme = STAGE_AMBIENCE[sandboxTheme];
+  const stageTheme = STAGE_AMBIENCE[sandboxTheme] ?? STAGE_AMBIENCE['minimalis-japandi'];
   const isDarkPedestal =
     sandboxTheme === 'keraton-jawa-25d' ||
     sandboxTheme === 'adat-minang-emas' ||
-    sandboxTheme === 'exclusive-3d-royal';
+    sandboxTheme === 'exclusive-3d-royal' ||
+    sandboxTheme === 'adat-bali-pawiwahan' ||
+    sandboxTheme === 'editorial-monokrom' ||
+    sandboxTheme === 'pendopo-cahaya-cinematic' ||
+    sandboxTheme === 'layar-kisah-cinema';
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#F8F6F1] text-[#1A1C19]">
@@ -170,7 +225,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#555A53] sm:text-[15px]">
                   Susun undangan berkelas atelier dalam 3 menit langsung dari ponsel. Cocokkan
                   palet warna otomatis dari foto pre-wedding dengan AI, lengkap dengan validasi
-                  peta anti-phishing dan 6 tema budaya hingga 3D Royal.
+                  peta anti-phishing dan 12 tema budaya hingga sinematik 2.5D.
                 </p>
 
                 {/* Interactive Atelier Sandbox Surface */}
@@ -219,37 +274,91 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="mt-4">
                     <span className="mb-2 block text-xs font-medium text-[#464B44]">
-                      Pilih Tema Instan (6 Karakter)
+                      Pilih Tema Instan (12 Karakter)
                     </span>
                     <div
                       role="tablist"
                       aria-label="Pilihan tema pratinjau langsung"
-                      className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F2EFE7] p-1.5 sm:grid-cols-3"
+                      className="rounded-xl bg-[#F2EFE7] p-1.5"
                     >
-                      {THEME_LIST.map((t) => {
-                        const active = sandboxTheme === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            role="tab"
-                            type="button"
-                            aria-selected={active}
-                            onClick={() => setSandboxTheme(t.id)}
-                            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-2.5 text-xs font-medium transition-all duration-200 ${
-                              active
-                                ? 'bg-white text-[#0C261F] shadow-xs ring-1 ring-[#0C261F]/10'
-                                : 'text-[#5A5F57] hover:text-[#111915]'
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
-                              style={{ backgroundColor: t.palettes[0].swatches[1] }}
-                            />
-                            <span className="truncate">{t.shortName}</span>
-                          </button>
-                        );
-                      })}
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {THEME_LIST.filter((t) => !t.cinematicProfile || t.cinematicProfile === 'none').map((t) => {
+                          const active = sandboxTheme === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              role="tab"
+                              type="button"
+                              aria-selected={active}
+                              onClick={() => setSandboxTheme(t.id)}
+                              className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 text-[11px] font-medium transition-all duration-200 sm:gap-2 sm:px-2.5 sm:text-xs ${
+                                active
+                                  ? 'bg-white text-[#0C261F] shadow-xs ring-1 ring-[#0C261F]/10'
+                                  : 'text-[#5A5F57] hover:text-[#111915]'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
+                                style={{ backgroundColor: t.palettes[0].swatches[1] }}
+                              />
+                              <span className="truncate">{t.shortName}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                        {THEME_LIST.filter((t) => t.cinematicProfile && t.cinematicProfile !== 'none').map((t) => {
+                          const active = sandboxTheme === t.id;
+                          const isCinema = t.cinematicProfile === 'editorial-cinema';
+                          const isDiorama = t.cinematicProfile === 'minang-diorama';
+                          return (
+                            <button
+                              key={t.id}
+                              role="tab"
+                              type="button"
+                              aria-selected={active}
+                              onClick={() => setSandboxTheme(t.id)}
+                              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-all duration-200 ${
+                                isCinema
+                                  ? active
+                                    ? 'bg-[#121110] text-[#F5F2EB] shadow-xs ring-1 ring-[#D4C7B4]/65'
+                                    : 'bg-[#1E1C1A]/90 text-[#EAE4D9] hover:bg-[#121110]'
+                                  : isDiorama
+                                  ? active
+                                    ? 'bg-[#6A151D] text-[#FFF9F2] shadow-xs ring-1 ring-[#E6C775]/75'
+                                    : 'bg-[#7A1A22]/90 text-[#F8EEE2] hover:bg-[#6A151D]'
+                                  : active
+                                  ? 'bg-[#0C1C17] text-[#F6F1E6] shadow-xs ring-1 ring-[#DFC187]/65'
+                                  : 'bg-[#122620]/90 text-[#F4ECE0] hover:bg-[#0C1C17]'
+                              }`}
+                            >
+                              <span className="inline-flex max-w-full items-center gap-1.5">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-2 w-2 shrink-0 rounded-full border border-white/25"
+                                  style={{ backgroundColor: t.palettes[0].swatches[1] }}
+                                />
+                                <span className="whitespace-nowrap font-semibold">{t.shortName}</span>
+                              </span>
+                              {t.badge && (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[9px] font-semibold tracking-[0.1em] uppercase whitespace-nowrap ${
+                                    isCinema
+                                      ? 'text-[#D4C7B4]'
+                                      : isDiorama
+                                      ? 'text-[#F0D38A]'
+                                      : 'text-[#DFC187]'
+                                  }`}
+                                >
+                                  <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                  {t.badge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
@@ -344,13 +453,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                     {/* Live Scrollable Invitation Viewport */}
                     <div
+                      ref={sandboxScrollRef}
                       data-testid="landing-sandbox-phone"
-                      className="h-[550px] overflow-y-auto rounded-[24px] bg-white"
+                      className="relative h-[550px] overflow-y-auto rounded-[24px] bg-white"
                     >
                       <InvitationRenderer
                         data={sandboxData}
                         mode="sandbox"
                         guestName="Bapak Irwan & Keluarga"
+                        scrollContainerRef={sandboxScrollRef}
                       />
                     </div>
                   </div>
@@ -376,7 +487,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="mx-auto grid max-w-6xl grid-cols-2 divide-y divide-[#EFEAE0] px-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:px-6">
             {[
               { value: '< 1,8 dtk', label: 'Rata-rata muat di ponsel Android 4G' },
-              { value: '6 Karakter', label: 'Tema budaya Indonesia hingga 3D Royal' },
+              { value: '12 Karakter', label: 'Tema budaya Indonesia hingga Diorama 2.5D' },
               { value: '100% Aman', label: 'Validasi Google Maps resmi anti-.APK' },
               { value: 'Hemat 97%', label: 'Dibanding cetak fisik untuk 350+ tamu' },
             ].map((stat) => (
@@ -390,7 +501,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* SIGNATURE 6-THEME ATELIER GALLERY */}
+        {/* SIGNATURE 11-THEME ATELIER GALLERY */}
         <section id="tema" className="bg-[#F8F6F1] py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -402,13 +513,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="mt-2 font-editorial text-3xl font-medium leading-[1.08] text-[#111915] sm:text-5xl"
                   style={{ textWrap: 'balance' }}
                 >
-                  Enam karakter tema Indonesia,{' '}
+                  Dua belas karakter tema Indonesia,{' '}
                   <em className="font-normal italic text-[#0D3B2E]">satu mesin desain.</em>
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-[#555A53]">
-                  Berpindah dari Minimalis Japandi ke Keraton Jawa, Floral Garden, Islami
-                  Syar&apos;i, Adat Minang Songket, hingga Exclusive 3D Royal dengan satu ketukan
-                  tanpa kehilangan data acara maupun daftar tamu.
+                  Berpindah dari Minimalis Japandi, Adat Sunda Melati, Adat Bali Pawiwahan,
+                  Keraton Jawa, Adat Minang Songket, Editorial Monokrom, Islami Syar&apos;i,
+                  Floral Garden, Exclusive 3D Royal, hingga tiga panggung sinematik Pendopo Cahaya,
+                  Layar Kisah, dan Ranah Minang Diorama 2.5D dengan satu ketukan tanpa kehilangan data acara.
                 </p>
               </div>
 
@@ -422,8 +534,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {THEME_LIST.map((theme) => (
+            {/* Atelier Category Filter Tabs */}
+            <div
+              role="tablist"
+              aria-label="Filter kategori koleksi tema"
+              className="mt-7 grid grid-cols-2 gap-2 sm:inline-flex sm:flex-wrap"
+            >
+              {THEME_FILTER_TABS.map((tab) => {
+                const active = themeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={active}
+                    onClick={() => setThemeFilter(tab.id)}
+                    className={`min-h-[44px] rounded-xl border px-4 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-[#0C261F] bg-[#0C261F] text-[#F4F0E6]'
+                        : 'border-[#E2DACA] bg-[#F4F0E6]/75 text-[#3F453E] hover:border-[#C5B79B] hover:bg-[#F4F0E6] hover:text-[#0C261F]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredThemes.map((theme) => (
                 <article
                   key={theme.id}
                   className="group flex flex-col overflow-hidden rounded-2xl border border-[#E3DCCB] bg-[#FFFEFB] transition-all duration-300 hover:border-[#C5B79B] hover:shadow-[0_20px_44px_-28px_rgba(12,38,31,0.3)]"
@@ -462,6 +601,100 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                             <p className="font-cinzel text-lg tracking-wide">Bagas &amp; Nadin</p>
                           </div>
                           <span className="text-[10px] text-[#F7F2E8]/80">Mode Hemat HP</span>
+                        </div>
+                      </div>
+                    ) : theme.id === 'pendopo-cahaya-cinematic' ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#132922] via-[#0C1C17] to-[#081310] p-5 text-center text-[#F6F1E6]">
+                        {/* Symmetrical 3D Pendopo Gate Door Hairlines */}
+                        <div className="pointer-events-none absolute inset-y-3 left-3 right-1/2 mr-0.5 rounded-l-lg border border-[#DFC187]/35" />
+                        <div className="pointer-events-none absolute inset-y-3 left-1/2 right-3 ml-0.5 rounded-r-lg border border-[#DFC187]/35" />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-1/2 top-1/2 h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                          style={{
+                            background:
+                              'radial-gradient(circle, rgba(223,193,135,0.22) 0%, transparent 70%)',
+                          }}
+                        />
+                        {theme.badge && (
+                          <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-md border border-[#DFC187]/45 bg-[#0C1C17]/90 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#DFC187]">
+                            <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                            {theme.badge}
+                          </span>
+                        )}
+                        <PendopoGununganEmblem className="relative z-10 h-14 w-11 text-[#DFC187]" />
+                        <span className="relative z-10 mt-2 font-editorial text-3xl tracking-wide text-[#F6F1E6]">
+                          Bagas &amp; Nadin
+                        </span>
+                        <span className="relative z-10 mt-1 text-[10px] tracking-[0.2em] text-[#DFC187]/85 uppercase">
+                          Gerbang Pendopo 3D
+                        </span>
+                      </div>
+                    ) : theme.id === 'layar-kisah-cinema' ? (
+                      <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0E0D0C] text-center text-[#F5F2EB]">
+                        <img
+                          src={theme.previewImage}
+                          alt={`Pratinjau tema ${theme.name}`}
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 h-full w-full object-cover object-[50%_20%] brightness-[0.58] contrast-[1.08] saturate-[0.72] transition-transform duration-700 group-hover:scale-[1.04]"
+                        />
+                        <div className="relative z-10 flex h-7 items-center justify-between bg-[#080807] px-3 font-mono text-[9px] tracking-[0.22em] text-[#CFC7BA]/85 uppercase">
+                          <span>35MM · REEL 01</span>
+                          {theme.badge && (
+                            <span className="text-[#E8DFD2]">{theme.badge}</span>
+                          )}
+                        </div>
+                        <div className="relative z-10 px-4">
+                          <p className="text-[9px] tracking-[0.26em] text-[#DDD3C4] uppercase">
+                            A Celebration of Love
+                          </p>
+                          <p className="mt-1 font-editorial text-3xl tracking-[-0.02em] text-[#F8F5EE]">
+                            Bagas &amp; Nadin
+                          </p>
+                        </div>
+                        <div className="relative z-10 flex h-7 items-center justify-between bg-[#080807] px-3 font-mono text-[9px] tracking-[0.2em] text-[#CFC7BA]/80 uppercase">
+                          <span>CONTACT SHEET</span>
+                          <span>24 FPS</span>
+                        </div>
+                      </div>
+                    ) : theme.id === 'ranah-minang-diorama' ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#F5EADA] text-center text-[#4A141A]">
+                        <img
+                          src={ASSET_IMAGES.dioramaMinangLandscape}
+                          alt={`Pratinjau tema ${theme.name}`}
+                          className="absolute inset-0 h-full w-full object-cover object-center opacity-85 transition-transform duration-700 group-hover:scale-[1.04]"
+                        />
+                        <img
+                          src={ASSET_IMAGES.dioramaMinangRumahGadang}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-2 h-[66%] w-full object-contain object-bottom mix-blend-multiply opacity-90"
+                        />
+                        <img
+                          src={ASSET_IMAGES.dioramaMinangFloral}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 w-full object-cover object-bottom mix-blend-multiply diorama-floral-mask"
+                        />
+                        <div className="pointer-events-none absolute inset-2.5 border border-[#7A1A22]/30" />
+                        <div className="relative z-10 flex w-full items-center justify-between px-4 pt-3">
+                          {theme.badge && (
+                            <span className="inline-flex items-center gap-1 rounded-sm border border-[#7A1A22]/30 bg-[#FFFBF4]/92 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#7A1A22]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                          <span className="rounded-sm bg-[#7A1A22]/90 px-2 py-0.5 text-[9px] font-semibold tracking-[0.14em] text-[#FFF9F2] uppercase">
+                            Toile Marun
+                          </span>
+                        </div>
+                        <div className="relative z-10 mb-auto mt-3 rounded-md bg-[#FFFBF4]/84 px-4 py-1.5 backdrop-blur-[2px] border border-[#7A1A22]/20 shadow-xs">
+                          <p className="text-[9px] uppercase tracking-[0.2em] text-[#7A1A22]">
+                            The Wedding of
+                          </p>
+                          <p className="font-editorial text-2xl leading-tight text-[#4A141A]">
+                            Bagas &amp; Nadin
+                          </p>
                         </div>
                       </div>
                     ) : (
@@ -845,7 +1078,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <em className="font-normal italic text-[#0D3B2E]">KalaNikah.</em>
             </h2>
             <p className="mt-3 max-w-xl text-sm text-[#555A53]">
-              Coba seluruh 6 tema, AI pencocok warna foto, dan simulator tautan WhatsApp secara
+              Coba seluruh 12 tema, AI pencocok warna foto, dan simulator tautan WhatsApp secara
               gratis selama 14 hari tanpa kartu kredit.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">

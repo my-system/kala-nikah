@@ -242,12 +242,14 @@ export default function App() {
     checkStorage(saveGuests(next));
   };
 
-  const handleAddWish = (wishInput: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'>) => {
+  const handleAddWish = (
+    wishInput: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }
+  ) => {
     const newWish: RsvpWish = {
       ...wishInput,
       id: `wsh-${Date.now()}`,
       createdAt: new Date().toISOString(),
-      hidden: false,
+      hidden: Boolean(wishInput.hidden),
     };
     setWishes((prev) => {
       const next = [newWish, ...prev];

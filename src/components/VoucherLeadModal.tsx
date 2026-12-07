@@ -27,7 +27,7 @@ export const VoucherLeadModal: React.FC<VoucherLeadModalProps> = ({
 
   if (!open) return null;
 
-  const theme = THEME_MANIFESTS[themeId];
+  const theme = THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,12 +57,16 @@ export const VoucherLeadModal: React.FC<VoucherLeadModalProps> = ({
     try {
       await navigator.clipboard.writeText(code);
     } catch {
-      const el = document.createElement('textarea');
-      el.value = code;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+      try {
+        const el = document.createElement('textarea');
+        el.value = code;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      } catch {
+        // Safely ignore clipboard failure in restricted browsers
+      }
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);

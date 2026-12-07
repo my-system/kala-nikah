@@ -15,10 +15,11 @@ import type {
   TierId,
   UserSession,
 } from '../types/invitation';
-import { THEME_LIST, THEME_MANIFESTS } from '../data/themes';
+import { ASSET_IMAGES, THEME_LIST, THEME_MANIFESTS } from '../data/themes';
 import { createDefaultInvitationData } from '../data/defaultInvitation';
 import { downscaleImageFile } from '../utils/imageResize';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
+import { PendopoGununganEmblem } from './renderer/CinematicStage';
 import { AiThemeMatcherModal } from './editor/AiThemeMatcherModal';
 
 interface OnboardingWizardProps {
@@ -40,8 +41,19 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedTheme, setSelectedTheme] = useState<ThemeId>(initialTheme);
+  const [themeFilter, setThemeFilter] = useState<'semua' | 'adat' | 'modern' | 'islami-royal'>(
+    'semua'
+  );
   const [matchedPalette, setMatchedPalette] = useState<CustomColorPalette | null>(null);
   const [matcherOpen, setMatcherOpen] = useState(false);
+
+  const filteredThemes = useMemo(() => {
+    if (themeFilter === 'semua') return THEME_LIST;
+    if (themeFilter === 'islami-royal') {
+      return THEME_LIST.filter((t) => t.category === 'islami' || t.category === 'royal');
+    }
+    return THEME_LIST.filter((t) => t.category === themeFilter);
+  }, [themeFilter]);
 
   // Step 2: 5 core fields
   const [groomNickname, setGroomNickname] = useState('Bagas');
@@ -118,7 +130,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   ]);
 
   const handleCoverUpload = async (file: File | null) => {
-    if (!file) return;
+    if (!file || uploading) return;
     setFormError(null);
     setUploading(true);
     try {
@@ -206,7 +218,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   Tema mana yang paling sesuai dengan hari bahagia Anda?
                 </h1>
                 <p className="mt-2 text-sm text-neutral-600">
-                  Pilih langsung dari 6 tema kurasi atau biarkan AI mencocokkan warna dari foto
+                  Pilih langsung dari 12 tema kurasi atau biarkan AI mencocokkan warna dari foto
                   pre-wedding Anda.
                 </p>
               </div>
@@ -240,7 +252,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
                   <span className="font-medium text-emerald-950">
                     Palet AI aktif: <strong>{matchedPalette.name}</strong> · Tema{' '}
-                    <strong>{THEME_MANIFESTS[selectedTheme].name}</strong>
+                    <strong>
+                      {(THEME_MANIFESTS[selectedTheme] ?? THEME_MANIFESTS['minimalis-japandi']).name}
+                    </strong>
                   </span>
                 </div>
                 <button
@@ -253,8 +267,41 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
             )}
 
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {THEME_LIST.map((theme) => {
+            <div
+              role="tablist"
+              aria-label="Filter kategori tema onboarding"
+              className="mt-5 grid grid-cols-2 gap-2 sm:inline-flex sm:flex-wrap"
+            >
+              {(
+                [
+                  { id: 'semua', label: 'Semua' },
+                  { id: 'adat', label: 'Adat Nusantara' },
+                  { id: 'modern', label: 'Modern' },
+                  { id: 'islami-royal', label: 'Islami & Royal' },
+                ] as const
+              ).map((tab) => {
+                const active = themeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={active}
+                    onClick={() => setThemeFilter(tab.id)}
+                    className={`min-h-[44px] rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-[#0C261F] bg-[#0C261F] text-[#F4F0E6]'
+                        : 'border-[#E2DACA] bg-[#F4F0E6]/75 text-[#3F453E] hover:border-[#C5B79B] hover:bg-[#F4F0E6] hover:text-[#0C261F]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredThemes.map((theme) => {
                 const isSelected = selectedTheme === theme.id;
                 return (
                   <button
@@ -292,6 +339,73 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           <span className="absolute bottom-3 left-3 text-[10px] tracking-[0.18em] text-[#DEC087]">
                             ROYAL 3D BALLROOM
                           </span>
+                        </div>
+                      ) : theme.id === 'pendopo-cahaya-cinematic' ? (
+                        <div className="relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#132922] via-[#0C1C17] to-[#081310] p-5 text-center text-[#F6F1E6]">
+                          <div className="pointer-events-none absolute inset-y-2.5 left-2.5 right-1/2 mr-0.5 rounded-l-md border border-[#DFC187]/35" />
+                          <div className="pointer-events-none absolute inset-y-2.5 left-1/2 right-2.5 ml-0.5 rounded-r-md border border-[#DFC187]/35" />
+                          <PendopoGununganEmblem className="relative z-10 h-12 w-9 text-[#DFC187]" />
+                          <span className="relative z-10 mt-1.5 font-editorial text-2xl text-[#F6F1E6]">
+                            Pendopo Cahaya
+                          </span>
+                          {theme.badge && (
+                            <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 rounded-md border border-[#DFC187]/45 bg-[#0C1C17]/90 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#DFC187]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                        </div>
+                      ) : theme.id === 'layar-kisah-cinema' ? (
+                        <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0E0D0C] text-center text-[#F5F2EB]">
+                          <img
+                            src={theme.previewImage}
+                            alt={`Thumbnail tema ${theme.name}`}
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 h-full w-full object-cover object-[50%_20%] brightness-[0.58] contrast-[1.08] saturate-[0.72]"
+                          />
+                          <div className="relative z-10 flex h-6 items-center justify-between bg-[#080807] px-3 font-mono text-[9px] tracking-[0.22em] text-[#CFC7BA]/85 uppercase">
+                            <span>35MM</span>
+                            {theme.badge && <span className="text-[#E8DFD2]">{theme.badge}</span>}
+                          </div>
+                          <div className="relative z-10 px-3">
+                            <p className="text-[8px] tracking-[0.24em] text-[#DDD3C4] uppercase">
+                              A Celebration of Love
+                            </p>
+                            <p className="mt-0.5 font-editorial text-2xl tracking-[-0.02em] text-[#F8F5EE]">
+                              Layar Kisah
+                            </p>
+                          </div>
+                          <div className="relative z-10 h-6 bg-[#080807]" />
+                        </div>
+                      ) : theme.id === 'ranah-minang-diorama' ? (
+                        <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#F5EADA] text-center text-[#4A141A]">
+                          <img
+                            src={ASSET_IMAGES.dioramaMinangLandscape}
+                            alt={`Thumbnail tema ${theme.name}`}
+                            className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+                          />
+                          <img
+                            src={ASSET_IMAGES.dioramaMinangRumahGadang}
+                            alt=""
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-1 h-[64%] w-full object-contain object-bottom mix-blend-multiply opacity-90"
+                          />
+                          <img
+                            src={ASSET_IMAGES.dioramaMinangFloral}
+                            alt=""
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full object-cover object-bottom mix-blend-multiply diorama-floral-mask"
+                          />
+                          <div className="pointer-events-none absolute inset-2 border border-[#7A1A22]/30" />
+                          {theme.badge && (
+                            <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 rounded-sm border border-[#7A1A22]/30 bg-[#FFFBF4]/92 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#7A1A22]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                          <div className="relative z-10 mt-10 rounded-md bg-[#FFFBF4]/84 px-3 py-1 backdrop-blur-[2px] border border-[#7A1A22]/20">
+                            <span className="font-editorial text-xl text-[#4A141A]">Ranah Minang</span>
+                          </div>
                         </div>
                       ) : (
                         <img
@@ -343,7 +457,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             </h1>
             <p className="mt-2 text-sm text-neutral-600">
               Tema dipilih:{' '}
-              <strong className="text-neutral-900">{THEME_MANIFESTS[selectedTheme].name}</strong>.
+              <strong className="text-neutral-900">
+                {(THEME_MANIFESTS[selectedTheme] ?? THEME_MANIFESTS['minimalis-japandi']).name}
+              </strong>.
               Data detail seperti jadwal resepsi dan rekening bisa dilengkapi nanti di Studio.
             </p>
 
@@ -429,7 +545,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       className="h-full w-full object-cover object-[50%_20%]"
                     />
                   </div>
-                  <label className="flex min-h-[46px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] px-3 text-xs font-medium text-neutral-700 hover:border-emerald-800 hover:bg-emerald-50/40">
+                  <label
+                    aria-disabled={uploading}
+                    className={`flex min-h-[46px] min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-dashed px-3 text-xs font-medium ${
+                      uploading
+                        ? 'cursor-not-allowed border-neutral-200 bg-neutral-100 text-neutral-400 opacity-75'
+                        : 'cursor-pointer border-neutral-300 bg-[#FAFAFA] text-neutral-700 hover:border-emerald-800 hover:bg-emerald-50/40'
+                    }`}
+                  >
                     <Upload className="h-4 w-4 shrink-0 text-emerald-800" aria-hidden="true" />
                     <span className="truncate">
                       {uploading
@@ -441,8 +564,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={uploading}
                       className="sr-only"
-                      onChange={(e) => handleCoverUpload(e.target.files?.[0] || null)}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        e.target.value = '';
+                        void handleCoverUpload(file);
+                      }}
                     />
                   </label>
                 </div>
@@ -577,6 +705,19 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <ArrowRight className="h-4 w-4 shrink-0 text-neutral-400" aria-hidden="true" />
               </button>
 
+              <button
+                type="button"
+                onClick={() =>
+                  finalizeSignIn(
+                    'tamu.lokal@kalanikah.id',
+                    `${groomNickname.trim() || 'Bagas'} & ${brideNickname.trim() || 'Nadin'}`
+                  )
+                }
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-xs font-semibold text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-950"
+              >
+                Lewati dulu, langsung sunting di Studio
+              </button>
+
               <div className="space-y-2.5 rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3.5">
                 <span className="block text-[11px] font-medium text-neutral-500">
                   Atau gunakan email Google lainnya:
@@ -617,7 +758,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           setMatchedPalette(customPalette);
           if (previewPhoto) setCustomCoverPhoto(previewPhoto);
           onNotify?.(
-            `Tema ${THEME_MANIFESTS[themeId].name} & palet "${customPalette.name}" berhasil diterapkan!`
+            `Tema ${(THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi']).name} & palet "${customPalette.name}" berhasil diterapkan!`
           );
         }}
       />

@@ -15,7 +15,7 @@ interface GuestPreviewPageProps {
   initialGuestName: string;
   domainMode: DomainMode;
   onChangeDomainMode: (mode: DomainMode) => void;
-  onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'>) => void;
+  onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }) => void;
   onBackToStudio: () => void;
   onOpenVoucherModal: (themeId: ThemeId) => void;
 }
@@ -47,10 +47,13 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
 
   const activeTheme =
     THEME_MANIFESTS[activeData.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
-  const showEcoToggle = activeTheme.supports3dRoyal || activeTheme.particlesType !== 'none';
+  const showEcoToggle =
+    activeTheme.supports3dRoyal ||
+    activeTheme.particlesType !== 'none' ||
+    Boolean(activeTheme.cinematicProfile && activeTheme.cinematicProfile !== 'none');
 
   return (
-    <div className="min-h-[100svh] w-full overflow-x-hidden bg-neutral-200/70">
+    <div className="min-h-[100svh] w-full overflow-x-clip bg-neutral-200/70">
       {/* Slim Single-Row Floating Top Demo Bar */}
       <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-4">
@@ -131,6 +134,12 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
               <span className="truncate">
                 {effectiveEcoMode
                   ? 'Mode Hemat HP aktif (2.5D ringan)'
+                  : activeTheme.cinematicProfile === 'royal-gate'
+                  ? 'Panggung Gerbang 3D Sinematik aktif'
+                  : activeTheme.cinematicProfile === 'editorial-cinema'
+                  ? 'Panggung Editorial Film 35mm aktif'
+                  : activeTheme.cinematicProfile === 'minang-diorama'
+                  ? 'Panggung Diorama Minang 2.5D aktif'
                   : activeTheme.supports3dRoyal
                   ? 'Efek 3D Royal Ballroom aktif'
                   : 'Partikel & animasi penuh aktif'}

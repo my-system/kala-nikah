@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Calendar,
@@ -12,12 +12,15 @@ import {
   ExternalLink,
   Gift,
   Heart,
+  ImageOff,
+  Loader2,
   MapPin,
   MessageSquareHeart,
   Pencil,
   Play,
   QrCode,
   Radio,
+  RotateCw,
   Send,
   Sparkles,
   Volume2,
@@ -55,6 +58,41 @@ import {
   ThemeFloatingParticles,
   ThemeSectionDivider,
 } from './ThemeOrnaments';
+import {
+  AmbientGoldDust,
+  CinemaChapterIndicator,
+  CinematicMaskReveal,
+  CinematicQuoteCurtain,
+  CinematicScrollSection,
+  CinematicStagedReveal,
+  FilmGrainOverlay,
+  GoldFoilCard,
+  HorizontalFilmstripGallery,
+  KenBurnsCoverFrame,
+  type CinemaChapterInfo,
+} from './CinematicStage';
+import {
+  PendopoCandlelightBackdrop,
+  PendopoRevealedHero,
+  RoyalGateCover,
+} from './PendopoCahayaStage';
+import { EditorialCinemaCover, EditorialCinemaRevealedHero } from './LayarKisahStage';
+import {
+  DioramaObjectReveal,
+  MinangClosingScene,
+  MinangDioramaCover,
+  MinangGoldCrest,
+  MinangLoveStoryStage,
+  MinangParallaxArchWindow,
+  MinangRevealedHero,
+} from './MinangDioramaStage';
+import {
+  ThemeClosingStage,
+  ThemeObjectReveal,
+  ThemeScrollTimelineSpine,
+} from './ThemeScrollReveal';
+import { SectionStaggerContainer, StaggerItem } from './SectionStaggerContainer';
+import type { StaggerProp } from '../../utils/staggerChoreography';
 
 export interface InvitationRendererProps {
   data: InvitationData;
@@ -65,43 +103,19 @@ export interface InvitationRendererProps {
   activeBlockId?: BlockType | null;
   onSelectBlock?: (blockId: BlockType) => void;
   wishes?: RsvpWish[];
-  onSubmitWish?: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'>) => void;
+  onSubmitWish?: (
+    wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }
+  ) => void;
   onOpenVoucherModal?: (themeId: ThemeId) => void;
+  scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  /** Framer-Motion-inspired stagger animation prop sequenced via CSS classes across section children */
+  stagger?: StaggerProp;
+  /** Optional per-section stagger overrides */
+  sectionStagger?: Partial<Record<BlockType, StaggerProp>>;
 }
 
 const EDITORIAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const GATE_DOOR_EASE: [number, number, number, number] = [0.76, 0, 0.24, 1];
-
-/**
- * Scroll-reveal wrapper powered by motion/react for smooth editorial fade-up choreography.
- * Renders directly without animation overhead in editor/sandbox or Eco Mode.
- */
-const ScrollRevealItem: React.FC<{
-  enabled: boolean;
-  delayMs?: number;
-  className?: string;
-  children: React.ReactNode;
-}> = ({ enabled, delayMs = 0, className = '', children }) => {
-  if (!enabled) {
-    return <div className={className}>{children}</div>;
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
-      transition={{
-        duration: 0.6,
-        delay: delayMs / 1000,
-        ease: EDITORIAL_EASE,
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
-};
 
 export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   data,
@@ -114,6 +128,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   wishes = [],
   onSubmitWish,
   onOpenVoucherModal,
+  scrollContainerRef,
+  stagger = true,
+  sectionStagger,
 }) => {
   const theme = THEME_MANIFESTS[data.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
   const isGuestMode = mode === 'guest';
@@ -128,6 +145,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxImageStatus, setLightboxImageStatus] = useState<'loading' | 'loaded' | 'error'>(
+    'loading'
+  );
+  const [lightboxRetryCount, setLightboxRetryCount] = useState(0);
+  const lightboxImgRef = useRef<HTMLImageElement | null>(null);
   const [countdown, setCountdown] = useState(() =>
     computeCountdown(data.cover.eventDate, data.cover.eventTime)
   );
@@ -136,8 +158,17 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const [royalTilt, setRoyalTilt] = useState({ rx: 0, ry: 0 });
   const isEcoMode = Boolean(data.ecoMode3d);
   const isRoyal3dActive = theme.supports3dRoyal && !isEcoMode;
+  const isRoyalGateCinematic = theme.cinematicProfile === 'royal-gate';
+  const isEditorialCinema = theme.cinematicProfile === 'editorial-cinema';
+  const isMinangDiorama = theme.cinematicProfile === 'minang-diorama';
+  const enableDioramaObjects = !isEditorMode && !isEcoMode;
+  const enableThemeScrollMotion = !isEditorMode && !isEcoMode && !isMinangDiorama;
   const enableMotionReveal = isGuestMode && !isEcoMode;
   const enableParallax = isGuestMode && !isEcoMode;
+  const coverObjectPosition =
+    framing.cover === 'top' ? '50% 10%' : framing.cover === 'center' ? '50% 50%' : '50% 22%';
+  const rendererRootRef = useRef<HTMLDivElement>(null);
+  const [activeCinemaChapterIdx, setActiveCinemaChapterIdx] = useState(0);
 
   // RSVP Form state
   const [rsvpName, setRsvpName] = useState(
@@ -223,6 +254,66 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     .toUpperCase()}`;
 
   const visibleBlocks = useMemo(() => data.blocks.filter((b) => b.visible), [data.blocks]);
+  const cinemaChapters = useMemo<CinemaChapterInfo[]>(() => {
+    const labelMap: Record<BlockType, { code: string; label: string }> = {
+      cover: { code: 'PROLOGUE', label: 'PEMBUKA' },
+      couple_profile: { code: 'THE UNION', label: 'MEMPELAI' },
+      event_schedule: { code: 'THE CEREMONY', label: 'ACARA' },
+      gallery: { code: 'CONTACT SHEET', label: 'GALERI' },
+      love_story: { code: 'THE STORY', label: 'KISAH' },
+      digital_envelope: { code: 'WEDDING GIFT', label: 'AMPLOP' },
+      rsvp_wishes: { code: 'GUESTBOOK', label: 'UCAPAN' },
+    };
+    return visibleBlocks.map((b, idx) => ({
+      index: idx,
+      code: labelMap[b.id].code,
+      label: labelMap[b.id].label,
+    }));
+  }, [visibleBlocks]);
+
+  const activeCinemaChapter: CinemaChapterInfo =
+    cinemaChapters[activeCinemaChapterIdx] ??
+    cinemaChapters[0] ?? { index: 0, code: 'PROLOGUE', label: 'PEMBUKA' };
+
+  useEffect(() => {
+    if (!isEditorialCinema || !isGuestMode || !gateOpened) {
+      setActiveCinemaChapterIdx(0);
+      return;
+    }
+    const rootEl = rendererRootRef.current;
+    if (!rootEl || typeof IntersectionObserver === 'undefined') return;
+    const sections = Array.from(rootEl.querySelectorAll<HTMLElement>('section[data-block-id]'));
+    if (sections.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestIdx = -1;
+        let bestRatio = 0;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= bestRatio) {
+            const blockId = entry.target.getAttribute('data-block-id');
+            const foundIdx = visibleBlocks.findIndex((b) => b.id === blockId);
+            if (foundIdx >= 0) {
+              bestRatio = entry.intersectionRatio;
+              bestIdx = foundIdx;
+            }
+          }
+        });
+        if (bestIdx >= 0) {
+          setActiveCinemaChapterIdx(bestIdx);
+        }
+      },
+      {
+        root: scrollContainerRef?.current ?? null,
+        rootMargin: '-22% 0px -48% 0px',
+        threshold: [0.1, 0.35, 0.6],
+      }
+    );
+
+    sections.forEach((s) => observer.observe(s));
+    return () => observer.disconnect();
+  }, [isEditorialCinema, isGuestMode, gateOpened, visibleBlocks, scrollContainerRef]);
+
   const visibleWishes = useMemo(() => wishes.filter((w) => !w.hidden), [wishes]);
 
   const attendanceStats = useMemo(() => {
@@ -247,12 +338,15 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     };
   }, [data.customPalette]);
 
-  const handleOpenInvitation = () => {
+  const startAudioSync = () => {
     const started = data.musicEnabled ? weddingAudio.start(data.musicTrackId) : false;
     if (data.musicEnabled) {
       setMusicPlaying(started);
     }
+  };
 
+  const handleOpenInvitation = () => {
+    startAudioSync();
     setGateOpened(true);
   };
 
@@ -265,18 +359,24 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+      try {
+        const el = document.createElement('textarea');
+        el.value = text;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      } catch {
+        // Safely ignore clipboard failure in restricted browsers
+      }
     }
     setCopiedId(id);
     window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 2200);
   };
 
   const galleryPhotos = data.gallery.photos;
+  const activeLightboxPhoto =
+    lightboxIndex !== null && galleryPhotos[lightboxIndex] ? galleryPhotos[lightboxIndex] : null;
 
   useEffect(() => {
     if (!isGuestMode || data.hideCouplePhotos || galleryPhotos.length === 0) {
@@ -285,6 +385,42 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     }
     setLightboxIndex((curr) => (curr !== null && curr >= galleryPhotos.length ? 0 : curr));
   }, [isGuestMode, data.hideCouplePhotos, galleryPhotos.length]);
+
+  // Synchronize skeleton loader state whenever active lightbox photo changes (handles cached images instantly)
+  useEffect(() => {
+    if (!activeLightboxPhoto) {
+      setLightboxImageStatus('loading');
+      return;
+    }
+    const imgEl = lightboxImgRef.current;
+    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+      setLightboxImageStatus('loaded');
+    } else {
+      setLightboxImageStatus('loading');
+    }
+  }, [activeLightboxPhoto?.id, activeLightboxPhoto?.url, lightboxRetryCount]);
+
+  // Gently preload adjacent gallery photos while Lightbox is open for seamless prev/next transitions
+  useEffect(() => {
+    if (lightboxIndex === null || galleryPhotos.length <= 1 || typeof Image === 'undefined') {
+      return;
+    }
+    const nextPhoto = galleryPhotos[(lightboxIndex + 1) % galleryPhotos.length];
+    const prevPhoto = galleryPhotos[(lightboxIndex - 1 + galleryPhotos.length) % galleryPhotos.length];
+    const preloaded: HTMLImageElement[] = [];
+
+    for (const candidate of [nextPhoto, prevPhoto]) {
+      if (!candidate?.url) continue;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.src = candidate.url;
+      preloaded.push(img);
+    }
+
+    return () => {
+      preloaded.length = 0;
+    };
+  }, [lightboxIndex, galleryPhotos]);
 
   useEffect(() => {
     if (lightboxIndex === null || galleryPhotos.length === 0) return;
@@ -366,31 +502,81 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
       return;
     }
 
+    const requiresModeration = Boolean(data.rsvp_wishes.moderationEnabled);
+
     if (onSubmitWish) {
       onSubmitWish({
         guestName: cleanName,
         attendance: rsvpAttendance,
         guestCount: rsvpAttendance === 'hadir' ? rsvpCount : 0,
         message: sanitized,
+        hidden: requiresModeration,
       });
     }
 
     setRsvpMessage('');
+    const successMessage = requiresModeration
+      ? strippedUrlCount > 0
+        ? 'Terima kasih! Ucapan Anda telah diterima dan menunggu persetujuan mempelai. Tautan otomatis dihapus demi keamanan buku tamu.'
+        : 'Terima kasih! Ucapan Anda telah diterima dan menunggu persetujuan mempelai.'
+      : strippedUrlCount > 0
+      ? 'Ucapan tersimpan! Tautan otomatis dihapus demi keamanan buku tamu.'
+      : 'Terima kasih! Konfirmasi kehadiran dan doa restu Anda telah tercatat.';
+
     setRsvpFeedback({
       type: 'success',
-      text:
-        strippedUrlCount > 0
-          ? 'Ucapan tersimpan! Tautan otomatis dihapus demi keamanan buku tamu.'
-          : 'Terima kasih! Konfirmasi kehadiran dan doa restu Anda telah tercatat.',
+      text: successMessage,
     });
   };
 
+  const resolveBlockStagger = (blockId: BlockType): StaggerProp =>
+    sectionStagger?.[blockId] ?? stagger;
+
   const wrapBlock = (blockId: BlockType, blockLabel: string, children: React.ReactNode) => {
     const isActive = isEditorMode && activeBlockId === blockId;
+    const isFullBleedStage =
+      isMinangDiorama ||
+      ((isRoyalGateCinematic || isEditorialCinema) && blockId === 'cover');
+    const blockStagger = resolveBlockStagger(blockId);
+
     if (!isEditorMode) {
+      const useFlagshipStagedReveal =
+        (isRoyalGateCinematic || isEditorialCinema) && blockId !== 'cover';
+
       return (
-        <section key={blockId} data-block-id={blockId} className="relative px-4 py-7 sm:px-5 sm:py-8">
-          <ScrollRevealItem enabled={enableMotionReveal}>{children}</ScrollRevealItem>
+        <section
+          key={blockId}
+          data-block-id={blockId}
+          className={
+            isFullBleedStage
+              ? 'relative px-0 py-0'
+              : 'relative px-4 py-7 sm:px-5 sm:py-8'
+          }
+        >
+          {useFlagshipStagedReveal ? (
+            <CinematicStagedReveal
+              profile={isRoyalGateCinematic ? 'pendopo-candlelight' : 'cinema-35mm'}
+              enabled={!isEcoMode}
+              stagger={blockStagger}
+              themeId={data.themeId}
+              blockId={blockId}
+              scrollContainerRef={scrollContainerRef}
+            >
+              {children}
+            </CinematicStagedReveal>
+          ) : blockId === 'cover' ? (
+            children
+          ) : (
+            <SectionStaggerContainer
+              stagger={blockStagger}
+              themeId={data.themeId}
+              blockId={blockId}
+              disabled={isEcoMode}
+              scrollContainerRef={scrollContainerRef}
+            >
+              {children}
+            </SectionStaggerContainer>
+          )}
         </section>
       );
     }
@@ -423,25 +609,20 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   };
 
   const renderCoverCard = (isGate: boolean) => {
-    const cardInner = (
-      <div
-        data-testid={theme.supports3dRoyal ? 'royal-3d-hero-card' : undefined}
-        data-royal-mode={theme.supports3dRoyal ? (isRoyal3dActive ? '3d' : '2.5d-eco') : undefined}
-        onPointerMove={handleRoyalPointerMove}
-        onPointerLeave={handleRoyalPointerLeave}
-        style={
-          isRoyal3dActive
-            ? {
-                transform: `rotateX(${royalTilt.rx}deg) rotateY(${royalTilt.ry}deg)`,
-              }
-            : undefined
-        }
-        className={`inv-editorial-card relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] px-5 py-8 text-center ${
-          isRoyal3dActive
-            ? 'royal-3d-card royal-gold-shimmer shadow-2xl'
-            : 'inv-foil-sheen transition-transform duration-300'
-        }`}
-      >
+    const coverArchPhoto = (
+      <ThemeArchPhoto
+        theme={theme}
+        src={data.cover.coverPhoto}
+        alt={`Foto sampul pernikahan ${coupleTitle}`}
+        hidePhoto={data.hideCouplePhotos}
+        monogram={monogram}
+        cropMode={framing.cover}
+        animated={enableMotionReveal && !isRoyalGateCinematic}
+      />
+    );
+
+    const coverContent = (
+      <>
         {/* Layered 3D Royal Ballroom Inner Arch Depth */}
         {theme.supports3dRoyal && (
           <div
@@ -451,11 +632,13 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           />
         )}
 
-        <ThemeCornerFrame
-          theme={theme}
-          animated={enableMotionReveal}
-          enableParallax={enableParallax && !isGate}
-        />
+        {!isRoyalGateCinematic && (
+          <ThemeCornerFrame
+            theme={theme}
+            animated={enableMotionReveal}
+            enableParallax={enableParallax && !isGate}
+          />
+        )}
 
         {theme.supports3dRoyal && (
           <div
@@ -467,24 +650,62 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           </div>
         )}
 
+        {isRoyalGateCinematic && !isGate && (
+          <div className="mb-2 flex items-center justify-center gap-1.5 text-[10px] tracking-[0.2em] text-[var(--inv-accent)] uppercase">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            <span>{isEcoMode ? 'MODE HEMAT HP · 2.5D' : 'PENDOPO CAHAYA · ROYAL 2.5D'}</span>
+          </div>
+        )}
+
+        {isEditorialCinema && !isGate && (
+          <div className="mb-3 flex items-center justify-between border-b border-[var(--inv-border)] pb-2 font-mono text-[9px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+            <span>ISSUE NO. 01</span>
+            <span>35MM EDITORIAL</span>
+          </div>
+        )}
+
         {theme.showBismillahHeader && <BismillahHeaderSvg />}
 
         <p
-          className="text-xs tracking-[0.18em] text-[var(--inv-ink-muted)]"
+          className={
+            isEditorialCinema
+              ? 'text-[10px] tracking-[0.26em] text-[var(--inv-ink-muted)] uppercase'
+              : 'text-xs tracking-[0.18em] text-[var(--inv-ink-muted)]'
+          }
           style={isRoyal3dActive ? { transform: 'translateZ(18px)' } : undefined}
         >
           {data.cover.greeting || 'Undangan Pernikahan'}
         </p>
 
-        <h1
-          className="mt-2 text-4xl leading-tight text-[var(--inv-ink)]"
-          style={{
-            fontFamily: 'var(--inv-font-display)',
-            ...(isRoyal3dActive ? { transform: 'translateZ(30px)' } : {}),
-          }}
-        >
-          {coupleTitle}
-        </h1>
+        {isRoyalGateCinematic && !isGate ? (
+          <CinematicMaskReveal enabled={enableMotionReveal} immediate delay={0.18} className="mt-2">
+            <h1
+              className="text-4xl leading-tight text-[var(--inv-ink)]"
+              style={{ fontFamily: 'var(--inv-font-display)' }}
+            >
+              {coupleTitle}
+            </h1>
+          </CinematicMaskReveal>
+        ) : isEditorialCinema && !isGate ? (
+          <CinematicMaskReveal enabled={enableMotionReveal} immediate delay={0.14} className="mt-2">
+            <h1
+              className="text-[44px] leading-[1.03] tracking-[-0.03em] text-[var(--inv-ink)]"
+              style={{ fontFamily: 'var(--inv-font-display)' }}
+            >
+              {coupleTitle}
+            </h1>
+          </CinematicMaskReveal>
+        ) : (
+          <h1
+            className="mt-2 text-4xl leading-tight text-[var(--inv-ink)]"
+            style={{
+              fontFamily: 'var(--inv-font-display)',
+              ...(isRoyal3dActive ? { transform: 'translateZ(30px)' } : {}),
+            }}
+          >
+            {coupleTitle}
+          </h1>
+        )}
 
         {!isGate && (
           <p className="mt-2 text-xs text-[var(--inv-ink-muted)]">
@@ -496,15 +717,35 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           className="my-5"
           style={isRoyal3dActive ? { transform: 'translateZ(38px)' } : undefined}
         >
-          <ThemeArchPhoto
-            theme={theme}
-            src={data.cover.coverPhoto}
-            alt={`Foto sampul pernikahan ${coupleTitle}`}
-            hidePhoto={data.hideCouplePhotos}
-            monogram={monogram}
-            cropMode={framing.cover}
-            animated={enableMotionReveal}
-          />
+          {isRoyalGateCinematic && !isGate ? (
+            <CinematicScrollSection
+              enabled={enableParallax}
+              scrollContainerRef={scrollContainerRef}
+              depthPx={12}
+            >
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="photo"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <KenBurnsCoverFrame enabled={enableMotionReveal}>
+                  {coverArchPhoto}
+                </KenBurnsCoverFrame>
+              </ThemeObjectReveal>
+            </CinematicScrollSection>
+          ) : !isGate ? (
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="photo"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              {coverArchPhoto}
+            </ThemeObjectReveal>
+          ) : (
+            coverArchPhoto
+          )}
         </div>
 
         {isGate ? (
@@ -532,8 +773,21 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           </>
         ) : (
           <>
-            <p className="text-xs font-medium text-[var(--inv-ink)]">{data.cover.venueShort}</p>
-            <div
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="cta"
+              index={0}
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <p className="text-xs font-medium text-[var(--inv-ink)]">{data.cover.venueShort}</p>
+            </ThemeObjectReveal>
+            <SectionStaggerContainer
+              stagger={resolveBlockStagger('cover')}
+              themeId={data.themeId}
+              blockId="cover"
+              disabled={!enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
               className="mt-5 grid grid-cols-4 gap-2 border-t border-[var(--inv-border)] pt-4 tabular-nums"
               aria-label="Hitung mundur hari pernikahan"
             >
@@ -543,34 +797,73 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 { label: 'Menit', value: countdown.minutes },
                 { label: 'Detik', value: countdown.seconds },
               ].map((item, idx) => (
-                <motion.div
-                  key={item.label}
-                  initial={enableMotionReveal ? { opacity: 0, y: 10 } : false}
-                  whileInView={enableMotionReveal ? { opacity: 1, y: 0 } : undefined}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{
-                    duration: 0.45,
-                    delay: idx * 0.06,
-                    ease: EDITORIAL_EASE,
-                  }}
-                  className="rounded-lg border border-[var(--inv-border)]/70 bg-[var(--inv-canvas)] px-1.5 py-2 text-center shadow-[0_2px_8px_-6px_rgba(0,0,0,0.22)]"
-                >
-                  <motion.div
-                    key={`${item.label}-${item.value}`}
-                    initial={enableMotionReveal ? { opacity: 0.65, y: -3 } : false}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
-                    className="text-lg font-semibold leading-none text-[var(--inv-accent)]"
-                    style={{ fontFamily: 'var(--inv-font-display)' }}
+                <StaggerItem key={item.label} index={idx} total={4}>
+                  <ThemeObjectReveal
+                    themeId={data.themeId}
+                    role="stat"
+                    index={idx}
+                    enabled={enableThemeScrollMotion}
+                    scrollContainerRef={scrollContainerRef}
+                    className="rounded-lg border border-[var(--inv-border)]/70 bg-[var(--inv-canvas)] px-1.5 py-2 text-center shadow-[0_2px_8px_-6px_rgba(0,0,0,0.22)]"
                   >
-                    {String(item.value).padStart(2, '0')}
-                  </motion.div>
-                  <div className="mt-1 text-[10px] text-[var(--inv-ink-muted)]">{item.label}</div>
-                </motion.div>
+                    <motion.div
+                      key={`${item.label}-${item.value}`}
+                      initial={enableMotionReveal ? { opacity: 0.65, y: -3 } : false}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
+                      className="text-lg font-semibold leading-none text-[var(--inv-accent)]"
+                      style={{ fontFamily: 'var(--inv-font-display)' }}
+                    >
+                      {String(item.value).padStart(2, '0')}
+                    </motion.div>
+                    <div className="mt-1 text-[10px] text-[var(--inv-ink-muted)]">{item.label}</div>
+                  </ThemeObjectReveal>
+                </StaggerItem>
               ))}
-            </div>
+            </SectionStaggerContainer>
           </>
         )}
+      </>
+    );
+
+    if (isRoyalGateCinematic && !isGate) {
+      return (
+        <GoldFoilCard
+          enabled={!isEcoMode}
+          className="px-6 py-9 text-center"
+          cornerOverlay={
+            <ThemeCornerFrame
+              theme={theme}
+              animated={enableMotionReveal}
+              enableParallax={enableParallax}
+            />
+          }
+        >
+          {coverContent}
+        </GoldFoilCard>
+      );
+    }
+
+    const cardInner = (
+      <div
+        data-testid={theme.supports3dRoyal ? 'royal-3d-hero-card' : undefined}
+        data-royal-mode={theme.supports3dRoyal ? (isRoyal3dActive ? '3d' : '2.5d-eco') : undefined}
+        onPointerMove={handleRoyalPointerMove}
+        onPointerLeave={handleRoyalPointerLeave}
+        style={
+          isRoyal3dActive
+            ? {
+                transform: `rotateX(${royalTilt.rx}deg) rotateY(${royalTilt.ry}deg)`,
+              }
+            : undefined
+        }
+        className={`inv-editorial-card relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] px-5 py-8 text-center ${
+          isRoyal3dActive
+            ? 'royal-3d-card royal-gold-shimmer shadow-2xl'
+            : 'inv-foil-sheen transition-transform duration-300'
+        }`}
+      >
+        {coverContent}
       </div>
     );
 
@@ -583,132 +876,627 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const renderBlock = (blockId: BlockType) => {
     switch (blockId) {
       case 'cover':
+        if (isMinangDiorama) {
+          return (
+            <MinangRevealedHero
+              greeting={data.cover.greeting || 'The Wedding of'}
+              groomNickname={data.cover.groomNickname || 'Bagas'}
+              brideNickname={data.cover.brideNickname || 'Nadin'}
+              eventDateFormatted={formatIndonesianDate(data.cover.eventDate)}
+              venueShort={data.cover.venueShort}
+              coverPhoto={data.cover.coverPhoto}
+              coverObjectPos={coverObjectPosition}
+              hideCouplePhotos={data.hideCouplePhotos}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              scrollContainerRef={scrollContainerRef}
+            />
+          );
+        }
+        if (isRoyalGateCinematic) {
+          return (
+            <PendopoRevealedHero
+              themeId={data.themeId}
+              greeting={data.cover.greeting || 'The Wedding of'}
+              coupleTitle={coupleTitle}
+              monogram={monogram}
+              eventDateFormatted={formatIndonesianDate(data.cover.eventDate)}
+              venueShort={data.cover.venueShort}
+              coverPhoto={data.cover.coverPhoto}
+              hidePhoto={data.hideCouplePhotos}
+              cropMode={framing.cover}
+              countdown={countdown}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('cover')}
+              scrollContainerRef={scrollContainerRef}
+            />
+          );
+        }
+        if (isEditorialCinema) {
+          return (
+            <EditorialCinemaRevealedHero
+              themeId={data.themeId}
+              greeting={data.cover.greeting || 'A Celebration of Love'}
+              coupleTitle={coupleTitle}
+              monogram={monogram}
+              eventDateFormatted={formatIndonesianDate(data.cover.eventDate)}
+              venueShort={data.cover.venueShort}
+              coverPhoto={data.cover.coverPhoto}
+              hidePhoto={data.hideCouplePhotos}
+              cropMode={framing.cover}
+              countdown={countdown}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('cover')}
+              scrollContainerRef={scrollContainerRef}
+            />
+          );
+        }
         return renderCoverCard(false);
 
       case 'couple_profile':
-        return (
-          <div className="text-center">
-            {theme.showBismillahHeader && <BismillahHeaderSvg />}
-            <p className="mx-auto max-w-xs text-xs leading-relaxed italic text-[var(--inv-ink-muted)]">
-              &ldquo;{data.couple_profile.openingQuote}&rdquo;
-            </p>
-            {data.couple_profile.quoteSource && (
-              <p className="mt-1.5 text-[11px] font-medium text-[var(--inv-accent)]">
-                — {data.couple_profile.quoteSource}
-              </p>
-            )}
+        if (isMinangDiorama) {
+          const primarySession = data.event_schedule.sessions[0];
+          const primaryCalUrl = primarySession
+            ? buildGoogleCalendarUrl(buildCalendarParams(primarySession))
+            : null;
+          return (
+            <div className="text-center">
+              {/* Ivory Arch Couple Profile Card with Per-Object Scroll Choreography */}
+              <div className="px-4 py-7 sm:px-5 bg-[var(--inv-canvas)]">
+                <DioramaObjectReveal
+                  enabled={enableDioramaObjects}
+                  variant="arch"
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  <div className="rounded-t-[136px] rounded-b-2xl border border-[#C89B46]/40 bg-[var(--inv-surface)] px-5 pt-8 pb-7 shadow-[0_14px_30px_-20px_rgba(74,20,26,0.28)]">
+                    <DioramaObjectReveal
+                      enabled={enableDioramaObjects}
+                      variant="crest"
+                      delay={0.05}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <MinangGoldCrest className="w-28 h-11 mb-2.5" />
+                    </DioramaObjectReveal>
+                    <DioramaObjectReveal
+                      enabled={enableDioramaObjects}
+                      variant="rise"
+                      delay={0.12}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <p className="text-[11px] uppercase tracking-[0.22em] text-[#7A1A22] font-semibold">
+                        We Are Getting Married
+                      </p>
+                      <p className="mt-2 mx-auto max-w-[260px] text-[11px] leading-relaxed text-[var(--inv-ink-muted)]">
+                        Dengan memohon rahmat dan ridho Allah SWT, kami bermaksud menyelenggarakan pernikahan putra-putri kami:
+                      </p>
+                    </DioramaObjectReveal>
 
-            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
+                    <div className="mt-6 space-y-5">
+                      <div className="flex flex-col items-center">
+                        {!data.hideCouplePhotos && data.couple_profile.bridePhoto && (
+                          <DioramaObjectReveal
+                            enabled={enableDioramaObjects}
+                            variant="photo-zoom"
+                            delay={0.08}
+                            scrollContainerRef={scrollContainerRef}
+                          >
+                            <div className="mb-3 h-40 w-32 overflow-hidden rounded-[999px] border-2 border-[#C89B46]/65 bg-[#EFE2D2] shadow-md">
+                              <img
+                                src={data.couple_profile.bridePhoto}
+                                alt={data.couple_profile.brideFullName}
+                                referrerPolicy="no-referrer"
+                                className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.bride)}`}
+                              />
+                            </div>
+                          </DioramaObjectReveal>
+                        )}
+                        <DioramaObjectReveal
+                          enabled={enableDioramaObjects}
+                          variant="rise"
+                          delay={0.16}
+                          scrollContainerRef={scrollContainerRef}
+                          className="flex flex-col items-center"
+                        >
+                          <h2
+                            className="text-2xl leading-tight text-[var(--inv-ink)]"
+                            style={{ fontFamily: 'var(--inv-font-display)' }}
+                          >
+                            {data.couple_profile.brideFullName}
+                          </h2>
+                          <p className="mt-1 max-w-[250px] text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                            {data.couple_profile.brideParents}
+                          </p>
+                          {data.couple_profile.brideInstagram && (
+                            <p className="mt-2 inline-block rounded-md bg-[var(--inv-accent)] px-3 py-1 text-[11px] font-medium text-[var(--inv-accent-contrast)]">
+                              {data.couple_profile.brideInstagram}
+                            </p>
+                          )}
+                        </DioramaObjectReveal>
+                      </div>
 
-            <div className="mt-4 space-y-6">
-              <ScrollRevealItem enabled={enableMotionReveal} delayMs={60}>
-                <div className="flex flex-col items-center">
-                  {!data.hideCouplePhotos && data.couple_profile.groomPhoto && (
-                    <div className="mb-3 h-24 w-24 overflow-hidden rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]">
-                      <img
-                        src={data.couple_profile.groomPhoto}
-                        alt={data.couple_profile.groomFullName}
-                        referrerPolicy="no-referrer"
-                        className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.groom)}`}
-                      />
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="pop"
+                        delay={0.08}
+                        scrollContainerRef={scrollContainerRef}
+                      >
+                        <div
+                          className="text-3xl italic text-[#C89B46]"
+                          style={{ fontFamily: 'var(--inv-font-display)' }}
+                          aria-hidden="true"
+                        >
+                          &amp;
+                        </div>
+                      </DioramaObjectReveal>
+
+                      <div className="flex flex-col items-center">
+                        {!data.hideCouplePhotos && data.couple_profile.groomPhoto && (
+                          <DioramaObjectReveal
+                            enabled={enableDioramaObjects}
+                            variant="photo-zoom"
+                            delay={0.08}
+                            scrollContainerRef={scrollContainerRef}
+                          >
+                            <div className="mb-3 h-40 w-32 overflow-hidden rounded-[999px] border-2 border-[#C89B46]/65 bg-[#EFE2D2] shadow-md">
+                              <img
+                                src={data.couple_profile.groomPhoto}
+                                alt={data.couple_profile.groomFullName}
+                                referrerPolicy="no-referrer"
+                                className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.groom)}`}
+                              />
+                            </div>
+                          </DioramaObjectReveal>
+                        )}
+                        <DioramaObjectReveal
+                          enabled={enableDioramaObjects}
+                          variant="rise"
+                          delay={0.16}
+                          scrollContainerRef={scrollContainerRef}
+                          className="flex flex-col items-center"
+                        >
+                          <h2
+                            className="text-2xl leading-tight text-[var(--inv-ink)]"
+                            style={{ fontFamily: 'var(--inv-font-display)' }}
+                          >
+                            {data.couple_profile.groomFullName}
+                          </h2>
+                          <p className="mt-1 max-w-[250px] text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                            {data.couple_profile.groomParents}
+                          </p>
+                          {data.couple_profile.groomInstagram && (
+                            <p className="mt-2 inline-block rounded-md bg-[var(--inv-accent)] px-3 py-1 text-[11px] font-medium text-[var(--inv-accent-contrast)]">
+                              {data.couple_profile.groomInstagram}
+                            </p>
+                          )}
+                        </DioramaObjectReveal>
+                      </div>
                     </div>
-                  )}
-                  <h2
-                    className="text-2xl text-[var(--inv-ink)]"
-                    style={{ fontFamily: 'var(--inv-font-display)' }}
-                  >
-                    {data.couple_profile.groomFullName}
-                  </h2>
-                  <p className="mt-1 max-w-[260px] text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                    {data.couple_profile.groomParents}
-                  </p>
-                  {data.couple_profile.groomInstagram && (
-                    <p className="mt-1 text-[11px] text-[var(--inv-accent)]">
-                      {data.couple_profile.groomInstagram}
-                    </p>
-                  )}
-                </div>
-              </ScrollRevealItem>
-
-              <div
-                className="text-2xl text-[var(--inv-accent)]"
-                style={{ fontFamily: 'var(--inv-font-display)' }}
-                aria-hidden="true"
-              >
-                &amp;
+                  </div>
+                </DioramaObjectReveal>
               </div>
 
-              <ScrollRevealItem enabled={enableMotionReveal} delayMs={150}>
-                <div className="flex flex-col items-center">
-                  {!data.hideCouplePhotos && data.couple_profile.bridePhoto && (
-                    <div className="mb-3 h-24 w-24 overflow-hidden rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]">
-                      <img
-                        src={data.couple_profile.bridePhoto}
-                        alt={data.couple_profile.brideFullName}
-                        referrerPolicy="no-referrer"
-                        className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.bride)}`}
-                      />
-                    </div>
-                  )}
-                  <h2
-                    className="text-2xl text-[var(--inv-ink)]"
-                    style={{ fontFamily: 'var(--inv-font-display)' }}
+              {/* Deep Burgundy Countdown & Ar-Rum Quote Banner (00:12-00:13) */}
+              <div
+                className="relative overflow-hidden text-[#FFF9F2] pb-8"
+                style={{ backgroundColor: 'var(--inv-diorama-band, #68131B)' }}
+              >
+                {!data.hideCouplePhotos && (
+                  <div className="grid grid-cols-3 h-28 overflow-hidden border-y border-[#E6C775]/35">
+                    {[
+                      data.cover.coverPhoto,
+                      data.gallery.photos[0]?.url || data.couple_profile.bridePhoto,
+                      data.gallery.photos[1]?.url || data.couple_profile.groomPhoto,
+                    ].map((src, i) => (
+                      <DioramaObjectReveal
+                        key={i}
+                        enabled={enableDioramaObjects}
+                        variant="photo-zoom"
+                        delay={i * 0.1}
+                        scrollContainerRef={scrollContainerRef}
+                        className="h-full overflow-hidden border-r last:border-r-0 border-white/20"
+                      >
+                        <img
+                          src={src}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-full w-full object-cover object-[50%_20%]"
+                        />
+                      </DioramaObjectReveal>
+                    ))}
+                  </div>
+                )}
+
+                <div className="px-6 pt-6">
+                  <DioramaObjectReveal
+                    enabled={enableDioramaObjects}
+                    variant="rise"
+                    delay={0.05}
+                    scrollContainerRef={scrollContainerRef}
                   >
-                    {data.couple_profile.brideFullName}
-                  </h2>
-                  <p className="mt-1 max-w-[260px] text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                    {data.couple_profile.brideParents}
-                  </p>
-                  {data.couple_profile.brideInstagram && (
-                    <p className="mt-1 text-[11px] text-[var(--inv-accent)]">
-                      {data.couple_profile.brideInstagram}
+                    <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6C775]">
+                      Menuju Hari Bahagia
                     </p>
+                    <h3
+                      className="mt-1 text-3xl text-[#FFFBF4]"
+                      style={{ fontFamily: 'var(--inv-font-display)' }}
+                    >
+                      CountDown
+                    </h3>
+                  </DioramaObjectReveal>
+
+                  <SectionStaggerContainer
+                    stagger={resolveBlockStagger('couple_profile')}
+                    themeId={data.themeId}
+                    blockId="couple_profile"
+                    disabled={!enableDioramaObjects}
+                    scrollContainerRef={scrollContainerRef}
+                    className="mt-4 grid grid-cols-4 gap-2 tabular-nums"
+                    aria-label="Hitung mundur hari pernikahan"
+                  >
+                    {[
+                      { label: 'Hari', value: countdown.days },
+                      { label: 'Jam', value: countdown.hours },
+                      { label: 'Menit', value: countdown.minutes },
+                      { label: 'Detik', value: countdown.seconds },
+                    ].map((item, idx) => (
+                      <StaggerItem key={item.label} index={idx} total={4}>
+                        <DioramaObjectReveal
+                          enabled={enableDioramaObjects}
+                          variant="pop"
+                          delay={0.08 + idx * 0.08}
+                          scrollContainerRef={scrollContainerRef}
+                        >
+                          <div className="rounded-lg border border-[#E6C775]/30 bg-black/15 py-2.5 px-1">
+                            <div
+                              className="text-2xl font-medium leading-none text-[#FFFBF4]"
+                              style={{ fontFamily: 'var(--inv-font-display)' }}
+                            >
+                              {String(item.value).padStart(2, '0')}
+                            </div>
+                            <div className="mt-1 text-[10px] tracking-wider uppercase text-[#F5EADA]/78">
+                              {item.label}
+                            </div>
+                          </div>
+                        </DioramaObjectReveal>
+                      </StaggerItem>
+                    ))}
+                  </SectionStaggerContainer>
+
+                  <DioramaObjectReveal
+                    enabled={enableDioramaObjects}
+                    variant="rise"
+                    delay={0.14}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <p className="mt-5 mx-auto max-w-xs text-xs leading-relaxed text-[#F5EADA]/90 italic">
+                      &ldquo;{data.couple_profile.openingQuote}&rdquo;
+                    </p>
+                    {data.couple_profile.quoteSource && (
+                      <p className="mt-2 text-[11px] font-semibold tracking-wider text-[#E6C775]">
+                        — {data.couple_profile.quoteSource}
+                      </p>
+                    )}
+                  </DioramaObjectReveal>
+
+                  {primaryCalUrl && (
+                    <DioramaObjectReveal
+                      enabled={enableDioramaObjects}
+                      variant="pop"
+                      delay={0.18}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <a
+                        href={primaryCalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          if (isEditorMode) e.preventDefault();
+                        }}
+                        className="mt-5 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#E6C775]/60 bg-[#FFFBF4] px-5 py-2 text-xs font-semibold text-[#4A141A] shadow-sm hover:bg-[#F5EADA] transition-colors"
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5 text-[#7A1A22]" aria-hidden="true" />
+                        <span>Save The Date</span>
+                      </a>
+                    </DioramaObjectReveal>
                   )}
                 </div>
-              </ScrollRevealItem>
+              </div>
             </div>
+          );
+        }
+
+        return (
+          <div className="text-center">
+            {isEditorialCinema && (
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="heading"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <p className="mb-3 font-mono text-[10px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+                  CHAPTER 01 · THE UNION
+                </p>
+              </ThemeObjectReveal>
+            )}
+            {theme.showBismillahHeader && (
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="heading"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <BismillahHeaderSvg />
+              </ThemeObjectReveal>
+            )}
+            {isEditorialCinema ? (
+              <CinematicQuoteCurtain
+                quote={data.couple_profile.openingQuote}
+                source={data.couple_profile.quoteSource}
+                eyebrow="PROLOGUE · SUBTITLE"
+                backgroundPhoto={data.gallery.photos[0]?.url || data.cover.coverPhoto}
+                hidePhoto={data.hideCouplePhotos}
+                enabled={enableMotionReveal}
+                scrollContainerRef={scrollContainerRef}
+              />
+            ) : (
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="quote"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <p className="mx-auto max-w-xs text-xs leading-relaxed italic text-[var(--inv-ink-muted)]">
+                  &ldquo;{data.couple_profile.openingQuote}&rdquo;
+                </p>
+                {data.couple_profile.quoteSource && (
+                  <p className="mt-1.5 text-[11px] font-medium text-[var(--inv-accent)]">
+                    — {data.couple_profile.quoteSource}
+                  </p>
+                )}
+              </ThemeObjectReveal>
+            )}
+
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="divider"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ThemeSectionDivider theme={theme} animated={false} />
+            </ThemeObjectReveal>
+
+            <SectionStaggerContainer
+              stagger={resolveBlockStagger('couple_profile')}
+              themeId={data.themeId}
+              blockId="couple_profile"
+              disabled={!enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+              className="mt-4 space-y-6"
+            >
+              <StaggerItem index={0} total={3}>
+                <ThemeObjectReveal
+                  themeId={data.themeId}
+                  role="portrait-left"
+                  index={0}
+                  enabled={enableThemeScrollMotion}
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  <div className="flex flex-col items-center">
+                    {!data.hideCouplePhotos && data.couple_profile.groomPhoto && (
+                      <div
+                        className={`mb-3 overflow-hidden border border-[var(--inv-border)] bg-[var(--inv-surface)] ${
+                          isEditorialCinema ? 'h-28 w-24 rounded-none' : 'h-24 w-24 rounded-full'
+                        }`}
+                      >
+                        <img
+                          src={data.couple_profile.groomPhoto}
+                          alt={data.couple_profile.groomFullName}
+                          referrerPolicy="no-referrer"
+                          className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.groom)}`}
+                        />
+                      </div>
+                    )}
+                    <CinematicMaskReveal
+                      enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
+                    >
+                      <h2
+                        className={
+                          isEditorialCinema
+                            ? 'text-[30px] leading-tight tracking-[-0.025em] text-[var(--inv-ink)]'
+                            : 'text-2xl text-[var(--inv-ink)]'
+                        }
+                        style={{ fontFamily: 'var(--inv-font-display)' }}
+                      >
+                        {data.couple_profile.groomFullName}
+                      </h2>
+                    </CinematicMaskReveal>
+                    <p className="mt-1 max-w-[260px] text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                      {data.couple_profile.groomParents}
+                    </p>
+                    {data.couple_profile.groomInstagram && (
+                      <p className="mt-1 text-[11px] text-[var(--inv-accent)]">
+                        {data.couple_profile.groomInstagram}
+                      </p>
+                    )}
+                  </div>
+                </ThemeObjectReveal>
+              </StaggerItem>
+
+              <StaggerItem index={1} total={3}>
+                <ThemeObjectReveal
+                  themeId={data.themeId}
+                  role="ampersand"
+                  index={1}
+                  enabled={enableThemeScrollMotion}
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  <div
+                    className="text-2xl text-[var(--inv-accent)]"
+                    style={{ fontFamily: 'var(--inv-font-display)' }}
+                    aria-hidden="true"
+                  >
+                    &amp;
+                  </div>
+                </ThemeObjectReveal>
+              </StaggerItem>
+
+              <StaggerItem index={2} total={3}>
+                <ThemeObjectReveal
+                  themeId={data.themeId}
+                  role="portrait-right"
+                  index={2}
+                  enabled={enableThemeScrollMotion}
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  <div className="flex flex-col items-center">
+                    {!data.hideCouplePhotos && data.couple_profile.bridePhoto && (
+                      <div
+                        className={`mb-3 overflow-hidden border border-[var(--inv-border)] bg-[var(--inv-surface)] ${
+                          isEditorialCinema ? 'h-28 w-24 rounded-none' : 'h-24 w-24 rounded-full'
+                        }`}
+                      >
+                        <img
+                          src={data.couple_profile.bridePhoto}
+                          alt={data.couple_profile.brideFullName}
+                          referrerPolicy="no-referrer"
+                          className={`h-full w-full object-cover ${getPhotoCropObjectClass(framing.bride)}`}
+                        />
+                      </div>
+                    )}
+                    <CinematicMaskReveal
+                      enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
+                      delay={0.08}
+                    >
+                      <h2
+                        className={
+                          isEditorialCinema
+                            ? 'text-[30px] leading-tight tracking-[-0.025em] text-[var(--inv-ink)]'
+                            : 'text-2xl text-[var(--inv-ink)]'
+                        }
+                        style={{ fontFamily: 'var(--inv-font-display)' }}
+                      >
+                        {data.couple_profile.brideFullName}
+                      </h2>
+                    </CinematicMaskReveal>
+                    <p className="mt-1 max-w-[260px] text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                      {data.couple_profile.brideParents}
+                    </p>
+                    {data.couple_profile.brideInstagram && (
+                      <p className="mt-1 text-[11px] text-[var(--inv-accent)]">
+                        {data.couple_profile.brideInstagram}
+                      </p>
+                    )}
+                  </div>
+                </ThemeObjectReveal>
+              </StaggerItem>
+            </SectionStaggerContainer>
           </div>
         );
 
       case 'event_schedule':
-        return (
-          <div>
-            <h2
-              className="text-center text-2xl text-[var(--inv-ink)]"
-              style={{ fontFamily: 'var(--inv-font-display)' }}
+        if (isMinangDiorama) {
+          return (
+            <MinangParallaxArchWindow
+              photoUrl={data.cover.coverPhoto}
+              hidePhoto={data.hideCouplePhotos}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('event_schedule')}
+              scrollContainerRef={scrollContainerRef}
+              accentButterfly="both"
+              eyebrow="Wedding Event"
+              title={data.event_schedule.sectionTitle}
+              subtitle="Dengan memohon rahmat dan ridho Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri rangkaian acara kami."
             >
-              {data.event_schedule.sectionTitle}
-            </h2>
-            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
-
-            <div className="mt-4 space-y-4">
-              {data.event_schedule.sessions.map((session, idx) => {
+              {data.event_schedule.sessions.map((session) => {
                 const googleCalUrl = buildGoogleCalendarUrl(buildCalendarParams(session));
                 return (
-                  <ScrollRevealItem key={session.id} enabled={enableMotionReveal} delayMs={idx * 100}>
-                    <div className="inv-editorial-card relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
-                      <h3
-                        className="text-xl text-[var(--inv-accent)]"
-                        style={{ fontFamily: 'var(--inv-font-display)' }}
+                  <DioramaObjectReveal
+                    key={session.id}
+                    enabled={enableDioramaObjects}
+                    variant="arch"
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <div className="rounded-t-[136px] rounded-b-2xl border-2 border-[#C89B46]/50 bg-[#FFFBF4] px-5 pt-9 pb-6 text-center text-[#4A141A] shadow-[0_18px_36px_-18px_rgba(32,6,10,0.68)]">
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="crest"
+                        delay={0.05}
+                        scrollContainerRef={scrollContainerRef}
                       >
-                        {session.title}
-                      </h3>
-                      <div className="mt-2.5 flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--inv-ink)]">
-                        <Calendar className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                        <span>{formatIndonesianDate(session.date)}</span>
-                      </div>
-                      <p className="mt-1 text-xs tabular-nums text-[var(--inv-ink-muted)]">
-                        Pukul {session.startTime} – {session.endTime} {session.timezone}
-                      </p>
-                      <div className="mt-3 border-t border-[var(--inv-border)] pt-3">
-                        <p className="text-xs font-semibold text-[var(--inv-ink)]">
-                          {session.venueName}
+                        <MinangGoldCrest className="w-28 h-11 mb-3" />
+                      </DioramaObjectReveal>
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="rise"
+                        delay={0.11}
+                        scrollContainerRef={scrollContainerRef}
+                      >
+                        <h3
+                          className="text-2xl tracking-wide uppercase text-[#7A1A22]"
+                          style={{ fontFamily: 'var(--inv-font-display)' }}
+                        >
+                          {session.title}
+                        </h3>
+                      </DioramaObjectReveal>
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="line-x"
+                        delay={0.16}
+                        scrollContainerRef={scrollContainerRef}
+                      >
+                        <div className="my-2.5 flex items-center justify-center gap-2 text-[#7A1A22]/50">
+                          <span className="w-8 h-px bg-[#C89B46]/60" />
+                          <Heart className="h-3 w-3 fill-[#7A1A22] text-[#7A1A22]" aria-hidden="true" />
+                          <span className="w-8 h-px bg-[#C89B46]/60" />
+                        </div>
+                      </DioramaObjectReveal>
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="rise"
+                        delay={0.2}
+                        scrollContainerRef={scrollContainerRef}
+                      >
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[#4A141A]">
+                          {formatIndonesianDate(session.date)}
                         </p>
-                        <p className="mt-1 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                          {session.address}
+                        <p className="mt-1 text-xs tabular-nums text-[#764442]">
+                          Pukul {session.startTime} – {session.endTime} {session.timezone}
                         </p>
+                      </DioramaObjectReveal>
+
+                      <div className="mt-4 pt-3.5 border-t border-[#D9BFA8]">
+                        <DioramaObjectReveal
+                          enabled={enableDioramaObjects}
+                          variant="pop"
+                          delay={0.1}
+                          scrollContainerRef={scrollContainerRef}
+                        >
+                          <MapPin className="mx-auto mb-1.5 h-4 w-4 text-[#7A1A22]" aria-hidden="true" />
+                        </DioramaObjectReveal>
+                        <DioramaObjectReveal
+                          enabled={enableDioramaObjects}
+                          variant="rise"
+                          delay={0.16}
+                          scrollContainerRef={scrollContainerRef}
+                        >
+                          <p className="text-xs font-semibold text-[#4A141A]">{session.venueName}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-[#764442]">
+                            {session.address}
+                          </p>
+                        </DioramaObjectReveal>
                       </div>
-                      <div className="mt-4 space-y-2">
+
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="rise"
+                        delay={0.2}
+                        scrollContainerRef={scrollContainerRef}
+                        className="mt-4 space-y-2"
+                      >
                         {session.mapsUrl && (
                           <motion.a
                             whileTap={{ scale: 0.97 }}
@@ -718,7 +1506,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                             onClick={(e) => {
                               if (isEditorMode) e.preventDefault();
                             }}
-                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2 text-xs font-medium text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#7A1A22] px-4 py-2 text-xs font-semibold text-[#FFF9F2] shadow-sm hover:bg-[#64141B] transition-colors whitespace-nowrap"
                           >
                             <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>Buka Google Maps</span>
@@ -726,428 +1514,1410 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                           </motion.a>
                         )}
                         <div className="grid grid-cols-2 gap-2">
-                          <motion.a
-                            whileTap={{ scale: 0.97 }}
+                          <a
                             href={googleCalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={`Simpan ${session.title} ke Google Calendar`}
                             onClick={(e) => {
                               if (isEditorMode) e.preventDefault();
                             }}
-                            className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 py-2 text-[11px] font-medium text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+                            className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-[#D9BFA8] bg-[#F5EADA]/65 px-2.5 py-2 text-[11px] font-medium text-[#4A141A] hover:border-[#7A1A22]"
                           >
-                            <CalendarPlus
-                              className="h-3.5 w-3.5 shrink-0 text-[var(--inv-accent)]"
-                              aria-hidden="true"
-                            />
+                            <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-[#7A1A22]" aria-hidden="true" />
                             <span className="truncate">Google Calendar</span>
-                          </motion.a>
-                          <motion.button
+                          </a>
+                          <button
                             type="button"
-                            whileTap={{ scale: 0.97 }}
-                            aria-label={`Unduh file kalender .ICS untuk ${session.title}`}
                             onClick={(e) => {
                               if (isEditorMode) return;
                               e.stopPropagation();
                               handleDownloadIcs(session);
                             }}
-                            className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 py-2 text-[11px] font-medium text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+                            className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-[#D9BFA8] bg-[#F5EADA]/65 px-2.5 py-2 text-[11px] font-medium text-[#4A141A] hover:border-[#7A1A22]"
                           >
-                            <Download
-                              className="h-3.5 w-3.5 shrink-0 text-[var(--inv-accent)]"
-                              aria-hidden="true"
-                            />
+                            <Download className="h-3.5 w-3.5 shrink-0 text-[#7A1A22]" aria-hidden="true" />
                             <span className="truncate">Unduh .ICS</span>
-                          </motion.button>
+                          </button>
                         </div>
-                      </div>
+                      </DioramaObjectReveal>
                     </div>
-                  </ScrollRevealItem>
+                  </DioramaObjectReveal>
                 );
               })}
-            </div>
+            </MinangParallaxArchWindow>
+          );
+        }
+
+        return (
+          <div>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="heading"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              {isEditorialCinema && (
+                <p className="mb-1.5 text-center font-mono text-[10px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+                  CHAPTER 02 · THE CEREMONY
+                </p>
+              )}
+              <CinematicMaskReveal
+                enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
+              >
+                <h2
+                  className={
+                    isEditorialCinema
+                      ? 'text-center text-3xl tracking-[-0.025em] text-[var(--inv-ink)]'
+                      : 'text-center text-2xl text-[var(--inv-ink)]'
+                  }
+                  style={{ fontFamily: 'var(--inv-font-display)' }}
+                >
+                  {data.event_schedule.sectionTitle}
+                </h2>
+              </CinematicMaskReveal>
+            </ThemeObjectReveal>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="divider"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ThemeSectionDivider theme={theme} animated={false} />
+            </ThemeObjectReveal>
+
+            <SectionStaggerContainer
+              stagger={resolveBlockStagger('event_schedule')}
+              themeId={data.themeId}
+              blockId="event_schedule"
+              disabled={!enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+              className="mt-4 space-y-4"
+            >
+              {data.event_schedule.sessions.map((session, idx) => {
+                const googleCalUrl = buildGoogleCalendarUrl(buildCalendarParams(session));
+                const eventCardBody = (
+                  <>
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="heading"
+                      index={0}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      {isEditorialCinema && (
+                        <p className="mb-1.5 font-mono text-[9px] tracking-[0.26em] text-[var(--inv-paper-muted)] uppercase">
+                          SCENE {String(idx + 1).padStart(2, '0')} · SCHEDULE
+                        </p>
+                      )}
+                      <h3
+                        className={
+                          isEditorialCinema
+                            ? 'text-2xl tracking-[-0.02em] text-[var(--inv-paper-ink)]'
+                            : 'text-xl text-[var(--inv-accent)]'
+                        }
+                        style={{ fontFamily: 'var(--inv-font-display)' }}
+                      >
+                        {session.title}
+                      </h3>
+                      <div
+                        className={`mt-2.5 flex items-center justify-center gap-1.5 text-xs font-medium ${
+                          isEditorialCinema
+                            ? 'text-[var(--inv-paper-ink)]'
+                            : 'text-[var(--inv-ink)]'
+                        }`}
+                      >
+                        <Calendar
+                          className={`h-3.5 w-3.5 ${
+                            isEditorialCinema
+                              ? 'text-[var(--inv-paper-muted)]'
+                              : 'text-[var(--inv-accent)]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{formatIndonesianDate(session.date)}</span>
+                      </div>
+                      <p
+                        className={`mt-1 text-xs tabular-nums ${
+                          isEditorialCinema
+                            ? 'text-[var(--inv-paper-muted)]'
+                            : 'text-[var(--inv-ink-muted)]'
+                        }`}
+                      >
+                        Pukul {session.startTime} – {session.endTime} {session.timezone}
+                      </p>
+                    </ThemeObjectReveal>
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="quote"
+                      index={1}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                      className={`mt-3 border-t pt-3 ${
+                        isEditorialCinema
+                          ? 'border-[var(--inv-paper-border)]'
+                          : 'border-[var(--inv-border)]'
+                      }`}
+                    >
+                      <p
+                        className={`text-xs font-semibold ${
+                          isEditorialCinema
+                            ? 'text-[var(--inv-paper-ink)]'
+                            : 'text-[var(--inv-ink)]'
+                        }`}
+                      >
+                        {session.venueName}
+                      </p>
+                      <p
+                        className={`mt-1 text-xs leading-relaxed ${
+                          isEditorialCinema
+                            ? 'text-[var(--inv-paper-muted)]'
+                            : 'text-[var(--inv-ink-muted)]'
+                        }`}
+                      >
+                        {session.address}
+                      </p>
+                    </ThemeObjectReveal>
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="cta"
+                      index={2}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                      className="mt-4 space-y-2"
+                    >
+                      {session.mapsUrl && (
+                        <motion.a
+                          whileTap={{ scale: 0.97 }}
+                          href={session.mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => {
+                            if (isEditorMode) e.preventDefault();
+                          }}
+                          className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium transition-opacity hover:opacity-90 whitespace-nowrap ${
+                            isEditorialCinema
+                              ? 'rounded-sm bg-[var(--inv-paper-ink)] text-[var(--inv-paper-surface)]'
+                              : 'rounded-xl bg-[var(--inv-accent)] text-[var(--inv-accent-contrast)]'
+                          }`}
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Buka Google Maps</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+                        </motion.a>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <motion.a
+                          whileTap={{ scale: 0.97 }}
+                          href={googleCalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Simpan ${session.title} ke Google Calendar`}
+                          onClick={(e) => {
+                            if (isEditorMode) e.preventDefault();
+                          }}
+                          className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 border px-2.5 py-2 text-[11px] font-medium transition-colors ${
+                            isEditorialCinema
+                              ? 'rounded-sm border-[var(--inv-paper-border)] bg-transparent text-[var(--inv-paper-ink)] hover:border-[var(--inv-paper-ink)]'
+                              : 'rounded-xl border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink)] hover:border-[var(--inv-accent)]'
+                          }`}
+                        >
+                          <CalendarPlus
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isEditorialCinema
+                                ? 'text-[var(--inv-paper-ink)]'
+                                : 'text-[var(--inv-accent)]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">Google Calendar</span>
+                        </motion.a>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          aria-label={`Unduh file kalender .ICS untuk ${session.title}`}
+                          onClick={(e) => {
+                            if (isEditorMode) return;
+                            e.stopPropagation();
+                            handleDownloadIcs(session);
+                          }}
+                          className={`inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 border px-2.5 py-2 text-[11px] font-medium transition-colors ${
+                            isEditorialCinema
+                              ? 'rounded-sm border-[var(--inv-paper-border)] bg-transparent text-[var(--inv-paper-ink)] hover:border-[var(--inv-paper-ink)]'
+                              : 'rounded-xl border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink)] hover:border-[var(--inv-accent)]'
+                          }`}
+                        >
+                          <Download
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isEditorialCinema
+                                ? 'text-[var(--inv-paper-ink)]'
+                                : 'text-[var(--inv-accent)]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">Unduh .ICS</span>
+                        </motion.button>
+                      </div>
+                    </ThemeObjectReveal>
+                  </>
+                );
+
+                return (
+                  <StaggerItem
+                    key={session.id}
+                    index={idx}
+                    total={data.event_schedule.sessions.length}
+                  >
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="card"
+                      index={idx}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      {isRoyalGateCinematic ? (
+                        <CinematicScrollSection
+                          enabled={enableParallax}
+                          scrollContainerRef={scrollContainerRef}
+                          depthPx={8}
+                        >
+                          <GoldFoilCard enabled={!isEcoMode} className="p-5 text-center">
+                            {eventCardBody}
+                          </GoldFoilCard>
+                        </CinematicScrollSection>
+                      ) : isEditorialCinema ? (
+                        <div
+                          data-cinema-card="linen-ivory"
+                          className="relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-paper-border)] bg-[var(--inv-paper-surface)] p-5 text-center text-[var(--inv-paper-ink)] shadow-[0_18px_36px_-22px_rgba(0,0,0,0.65)]"
+                        >
+                          {eventCardBody}
+                        </div>
+                      ) : (
+                        <div className="inv-editorial-card relative overflow-hidden rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
+                          {eventCardBody}
+                        </div>
+                      )}
+                    </ThemeObjectReveal>
+                  </StaggerItem>
+                );
+              })}
+            </SectionStaggerContainer>
           </div>
         );
 
       case 'gallery': {
         const isLiveStream = isLiveStreamingUrl(data.gallery.videoUrl);
+        if (isMinangDiorama) {
+          return (
+            <div className="bg-[#FFFBF4] border-y border-[#C89B46]/30 px-4 py-9 sm:px-5 text-center text-[#4A141A]">
+              <DioramaObjectReveal
+                enabled={enableDioramaObjects}
+                variant="crest"
+                scrollContainerRef={scrollContainerRef}
+              >
+                <MinangGoldCrest className="w-24 h-10 mb-2" />
+              </DioramaObjectReveal>
+              <DioramaObjectReveal
+                enabled={enableDioramaObjects}
+                variant="rise"
+                delay={0.08}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <p className="text-[10px] uppercase tracking-[0.24em] font-semibold text-[#7A1A22]">
+                  Galeri Foto
+                </p>
+                <h2
+                  className="mt-1 text-3xl text-[#4A141A]"
+                  style={{ fontFamily: 'var(--inv-font-display)' }}
+                >
+                  {data.gallery.sectionTitle}
+                </h2>
+              </DioramaObjectReveal>
+              <DioramaObjectReveal
+                enabled={enableDioramaObjects}
+                variant="line-x"
+                delay={0.14}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <div className="my-3 flex items-center justify-center gap-2 text-[#7A1A22]/50">
+                  <span className="w-10 h-px bg-[#C89B46]/65" />
+                  <Heart className="h-3 w-3 fill-[#7A1A22] text-[#7A1A22]" aria-hidden="true" />
+                  <span className="w-10 h-px bg-[#C89B46]/65" />
+                </div>
+              </DioramaObjectReveal>
+
+              {data.hideCouplePhotos ? (
+                <DioramaObjectReveal
+                  enabled={enableDioramaObjects}
+                  variant="rise"
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  <div className="mt-4 rounded-xl border border-[#D9BFA8] bg-[#F5EADA]/65 p-5 text-center">
+                    <p className="text-xs leading-relaxed text-[#764442]">
+                      Galeri foto mempelai sedang disembunyikan. Anda dapat menampilkannya kembali lewat menu Tema &amp; Gaya.
+                    </p>
+                  </div>
+                </DioramaObjectReveal>
+              ) : (
+                <SectionStaggerContainer
+                  stagger={resolveBlockStagger('gallery')}
+                  themeId={data.themeId}
+                  blockId="gallery"
+                  disabled={!enableDioramaObjects}
+                  scrollContainerRef={scrollContainerRef}
+                  className="mt-4 grid grid-cols-2 gap-2.5"
+                >
+                  {galleryPhotos.map((photo, idx) => {
+                    const isWideTile =
+                      idx === 0 ||
+                      (galleryPhotos.length > 2 &&
+                        galleryPhotos.length % 2 === 0 &&
+                        idx === galleryPhotos.length - 1);
+                    return (
+                      <StaggerItem
+                        key={photo.id}
+                        index={idx}
+                        total={galleryPhotos.length}
+                        className={isWideTile ? 'col-span-2' : ''}
+                      >
+                        <DioramaObjectReveal
+                          enabled={enableDioramaObjects}
+                          variant="photo-zoom"
+                          delay={(idx % 2) * 0.09}
+                          scrollContainerRef={scrollContainerRef}
+                        >
+                          {isGuestMode ? (
+                            <button
+                              type="button"
+                              onClick={() => setLightboxIndex(idx)}
+                              aria-label={`Lihat foto ${photo.caption || `Momen ${idx + 1}`} layar penuh`}
+                              className={`group block w-full overflow-hidden rounded-xl border-2 border-[#C89B46]/45 bg-[#EFE2D2] text-left shadow-[0_10px_22px_-14px_rgba(74,20,26,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1A22] ${
+                                isWideTile ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                              }`}
+                            >
+                              <img
+                                src={photo.url}
+                                alt={photo.caption || `Momen ${coupleTitle}`}
+                                referrerPolicy="no-referrer"
+                                className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04] ${getPhotoCropObjectClass(
+                                  framing.cover
+                                )}`}
+                              />
+                            </button>
+                          ) : (
+                            <figure
+                              className={`overflow-hidden rounded-xl border-2 border-[#C89B46]/45 bg-[#EFE2D2] shadow-[0_10px_22px_-14px_rgba(74,20,26,0.4)] ${
+                                isWideTile ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                              }`}
+                            >
+                              <img
+                                src={photo.url}
+                                alt={photo.caption || `Momen ${coupleTitle}`}
+                                referrerPolicy="no-referrer"
+                                className={`h-full w-full object-cover ${getPhotoCropObjectClass(
+                                  framing.cover
+                                )}`}
+                              />
+                            </figure>
+                          )}
+                        </DioramaObjectReveal>
+                      </StaggerItem>
+                    );
+                  })}
+                </SectionStaggerContainer>
+              )}
+
+              {data.gallery.videoUrl && (
+                <DioramaObjectReveal
+                  enabled={enableDioramaObjects}
+                  variant="pop"
+                  delay={0.12}
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  <a
+                    href={data.gallery.videoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (isEditorMode) e.preventDefault();
+                    }}
+                    className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#7A1A22] px-4 py-2.5 text-xs font-semibold text-[#FFF9F2] shadow-sm hover:bg-[#64141B] transition-colors"
+                  >
+                    {isLiveStream ? (
+                      <>
+                        <Radio className="h-3.5 w-3.5 text-[#E6C775]" aria-hidden="true" />
+                        <span>Gabung Live Streaming</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5 text-[#E6C775]" aria-hidden="true" />
+                        <span>Tonton Video Prewedding</span>
+                      </>
+                    )}
+                  </a>
+                </DioramaObjectReveal>
+              )}
+            </div>
+          );
+        }
+
         return (
           <div>
-            <h2
-              className="text-center text-2xl text-[var(--inv-ink)]"
-              style={{ fontFamily: 'var(--inv-font-display)' }}
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="heading"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
             >
-              {data.gallery.sectionTitle}
-            </h2>
-            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
+              {isEditorialCinema && (
+                <p className="mb-1.5 text-center font-mono text-[10px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+                  CHAPTER 03 · CONTACT SHEET
+                </p>
+              )}
+              <CinematicMaskReveal
+                enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
+              >
+                <h2
+                  className={
+                    isEditorialCinema
+                      ? 'text-center text-3xl tracking-[-0.025em] text-[var(--inv-ink)]'
+                      : 'text-center text-2xl text-[var(--inv-ink)]'
+                  }
+                  style={{ fontFamily: 'var(--inv-font-display)' }}
+                >
+                  {data.gallery.sectionTitle}
+                </h2>
+              </CinematicMaskReveal>
+            </ThemeObjectReveal>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="divider"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ThemeSectionDivider theme={theme} animated={false} />
+            </ThemeObjectReveal>
 
             {data.hideCouplePhotos ? (
-              <div className="mt-3 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
-                <p className="text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                  Galeri foto mempelai disembunyikan secara bawaan pada tema Islami Syar&apos;i.
-                  Anda dapat menampilkannya kembali lewat menu Tema &amp; Gaya.
-                </p>
-              </div>
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="card"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <div className="mt-3 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center">
+                  <p className="text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                    Galeri foto mempelai disembunyikan secara bawaan pada tema Islami Syar&apos;i.
+                    Anda dapat menampilkannya kembali lewat menu Tema &amp; Gaya.
+                  </p>
+                </div>
+              </ThemeObjectReveal>
+            ) : isEditorialCinema ? (
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="photo"
+                index={0}
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <HorizontalFilmstripGallery
+                  photos={galleryPhotos}
+                  coupleTitle={coupleTitle}
+                  cropMode={framing.cover}
+                  isGuestMode={isGuestMode}
+                  onSelectPhoto={(idx) => setLightboxIndex(idx)}
+                />
+              </ThemeObjectReveal>
             ) : (
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <SectionStaggerContainer
+                stagger={resolveBlockStagger('gallery')}
+                themeId={data.themeId}
+                blockId="gallery"
+                disabled={!enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+                className="mt-4 grid grid-cols-2 gap-2.5"
+              >
                 {galleryPhotos.map((photo, idx) => (
-                  <ScrollRevealItem
+                  <StaggerItem
                     key={photo.id}
-                    enabled={enableMotionReveal}
-                    delayMs={idx * 75}
+                    index={idx}
+                    total={galleryPhotos.length}
                     className={idx === 0 ? 'col-span-2' : ''}
                   >
-                    {isGuestMode ? (
-                      <button
-                        type="button"
-                        onClick={() => setLightboxIndex(idx)}
-                        aria-label={`Lihat foto ${photo.caption || `Momen ${idx + 1}`} layar penuh`}
-                        className={`group block w-full overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--inv-accent)] ${
-                          idx === 0 ? 'aspect-[4/3]' : 'aspect-[3/4]'
-                        }`}
-                      >
-                        <img
-                          src={photo.url}
-                          alt={photo.caption || `Momen ${coupleTitle}`}
-                          referrerPolicy="no-referrer"
-                          className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] ${getPhotoCropObjectClass(
-                            framing.cover
-                          )}`}
-                        />
-                      </button>
-                    ) : (
-                      <figure
-                        className={`overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] ${
-                          idx === 0 ? 'aspect-[4/3]' : 'aspect-[3/4]'
-                        }`}
-                      >
-                        <img
-                          src={photo.url}
-                          alt={photo.caption || `Momen ${coupleTitle}`}
-                          referrerPolicy="no-referrer"
-                          className={`h-full w-full object-cover ${getPhotoCropObjectClass(
-                            framing.cover
-                          )}`}
-                        />
-                      </figure>
-                    )}
-                  </ScrollRevealItem>
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="photo"
+                      index={idx % 4}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      {isGuestMode ? (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxIndex(idx)}
+                          aria-label={`Lihat foto ${photo.caption || `Momen ${idx + 1}`} layar penuh`}
+                          className={`group block w-full overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--inv-accent)] ${
+                            idx === 0 ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                          }`}
+                        >
+                          <img
+                            src={photo.url}
+                            alt={photo.caption || `Momen ${coupleTitle}`}
+                            referrerPolicy="no-referrer"
+                            className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] ${getPhotoCropObjectClass(
+                              framing.cover
+                            )}`}
+                          />
+                        </button>
+                      ) : (
+                        <figure
+                          className={`overflow-hidden rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] ${
+                            idx === 0 ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                          }`}
+                        >
+                          <img
+                            src={photo.url}
+                            alt={photo.caption || `Momen ${coupleTitle}`}
+                            referrerPolicy="no-referrer"
+                            className={`h-full w-full object-cover ${getPhotoCropObjectClass(
+                              framing.cover
+                            )}`}
+                          />
+                        </figure>
+                      )}
+                    </ThemeObjectReveal>
+                  </StaggerItem>
                 ))}
-              </div>
+              </SectionStaggerContainer>
             )}
 
             {data.gallery.videoUrl && (
-              <a
-                href={data.gallery.videoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  if (isEditorMode) e.preventDefault();
-                }}
-                className="mt-3 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-xs font-medium text-[var(--inv-ink)] hover:opacity-90"
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="cta"
+                index={1}
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
               >
-                {isLiveStream ? (
-                  <>
-                    <Radio className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                    <span>Gabung Live Streaming</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                    <span>Tonton Video Prewedding</span>
-                  </>
-                )}
-              </a>
+                <a
+                  href={data.gallery.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    if (isEditorMode) e.preventDefault();
+                  }}
+                  className="mt-3 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-xs font-medium text-[var(--inv-ink)] hover:opacity-90"
+                >
+                  {isLiveStream ? (
+                    <>
+                      <Radio className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                      <span>Gabung Live Streaming</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                      <span>Tonton Video Prewedding</span>
+                    </>
+                  )}
+                </a>
+              </ThemeObjectReveal>
             )}
           </div>
         );
       }
 
       case 'love_story':
+        if (isMinangDiorama) {
+          return (
+            <MinangLoveStoryStage
+              sectionTitle={data.love_story.sectionTitle}
+              milestones={data.love_story.milestones}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('love_story')}
+              scrollContainerRef={scrollContainerRef}
+            />
+          );
+        }
+
         return (
           <div>
-            <h2
-              className="text-center text-2xl text-[var(--inv-ink)]"
-              style={{ fontFamily: 'var(--inv-font-display)' }}
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="heading"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
             >
-              {data.love_story.sectionTitle}
-            </h2>
-            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
+              {isEditorialCinema && (
+                <p className="mb-1.5 text-center font-mono text-[10px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+                  CHAPTER 04 · THE STORY
+                </p>
+              )}
+              <CinematicMaskReveal
+                enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
+              >
+                <h2
+                  className={
+                    isEditorialCinema
+                      ? 'text-center text-3xl tracking-[-0.025em] text-[var(--inv-ink)]'
+                      : 'text-center text-2xl text-[var(--inv-ink)]'
+                  }
+                  style={{ fontFamily: 'var(--inv-font-display)' }}
+                >
+                  {data.love_story.sectionTitle}
+                </h2>
+              </CinematicMaskReveal>
+            </ThemeObjectReveal>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="divider"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ThemeSectionDivider theme={theme} animated={false} />
+            </ThemeObjectReveal>
 
-            <ol className="mt-4 space-y-3.5">
-              {data.love_story.milestones.map((ms, idx) => (
-                <li key={ms.id}>
-                  <ScrollRevealItem enabled={enableMotionReveal} delayMs={idx * 90}>
-                    <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
-                      <div className="flex items-baseline gap-2 text-xs text-[var(--inv-accent)] tabular-nums">
-                        <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span className="font-semibold">{ms.year}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-medium text-[var(--inv-ink)]">{ms.title}</span>
-                      </div>
-                      <p className="mt-2 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                        {ms.story}
-                      </p>
-                    </div>
-                  </ScrollRevealItem>
-                </li>
-              ))}
-            </ol>
+            {isEditorialCinema && data.love_story.milestones[0] && (
+              <div className="mt-4">
+                <CinematicQuoteCurtain
+                  quote={data.love_story.milestones[0].story}
+                  source={`${data.love_story.milestones[0].year} · ${data.love_story.milestones[0].title}`}
+                  eyebrow="REEL NOTE · OPENING SCENE"
+                  backgroundPhoto={data.gallery.photos[1]?.url || data.cover.coverPhoto}
+                  hidePhoto={data.hideCouplePhotos}
+                  enabled={enableMotionReveal}
+                  scrollContainerRef={scrollContainerRef}
+                />
+              </div>
+            )}
+
+            <ThemeScrollTimelineSpine
+              themeId={data.themeId}
+              enabled={enableThemeScrollMotion}
+              stagger={resolveBlockStagger('love_story')}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ol className="mt-4 space-y-3.5">
+                {data.love_story.milestones.map((ms, idx) => (
+                  <StaggerItem
+                    key={ms.id}
+                    as="li"
+                    index={idx}
+                    total={data.love_story.milestones.length}
+                    className="relative"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-4 -left-[21px] h-2.5 w-2.5 rounded-full border-2 border-[var(--inv-accent)] bg-[var(--inv-canvas)]"
+                    />
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="timeline-node"
+                      index={idx % 4}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      {isRoyalGateCinematic ? (
+                        <GoldFoilCard enabled={!isEcoMode} className="p-4">
+                          <div className="flex items-baseline gap-2 text-xs text-[var(--inv-accent)] tabular-nums">
+                            <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="font-semibold">{ms.year}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[var(--inv-ink)]">{ms.title}</span>
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                            {ms.story}
+                          </p>
+                        </GoldFoilCard>
+                      ) : (
+                        <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                          <div className="flex items-baseline gap-2 text-xs text-[var(--inv-accent)] tabular-nums">
+                            <Heart className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="font-semibold">{ms.year}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[var(--inv-ink)]">{ms.title}</span>
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                            {ms.story}
+                          </p>
+                        </div>
+                      )}
+                    </ThemeObjectReveal>
+                  </StaggerItem>
+                ))}
+              </ol>
+            </ThemeScrollTimelineSpine>
           </div>
         );
 
       case 'digital_envelope':
-        return (
-          <div>
-            <h2
-              className="text-center text-2xl text-[var(--inv-ink)]"
-              style={{ fontFamily: 'var(--inv-font-display)' }}
+        if (isMinangDiorama) {
+          return (
+            <MinangParallaxArchWindow
+              photoUrl={data.gallery.photos[1]?.url || data.cover.coverPhoto}
+              hidePhoto={data.hideCouplePhotos}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('digital_envelope')}
+              scrollContainerRef={scrollContainerRef}
+              accentButterfly="right"
             >
-              {data.digital_envelope.sectionTitle}
-            </h2>
-            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
-            <p className="mt-2 text-center text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-              {data.digital_envelope.subtitle}
-            </p>
+              <DioramaObjectReveal
+                enabled={enableDioramaObjects}
+                variant="arch"
+                scrollContainerRef={scrollContainerRef}
+              >
+                <div className="rounded-t-[136px] rounded-b-2xl border-2 border-[#C89B46]/50 bg-[#FFFBF4] px-5 pt-9 pb-7 text-center text-[#4A141A] shadow-[0_18px_36px_-18px_rgba(32,6,10,0.68)]">
+                  <DioramaObjectReveal
+                    enabled={enableDioramaObjects}
+                    variant="crest"
+                    delay={0.05}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <MinangGoldCrest className="w-28 h-11 mb-2.5" />
+                  </DioramaObjectReveal>
+                  <DioramaObjectReveal
+                    enabled={enableDioramaObjects}
+                    variant="rise"
+                    delay={0.11}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <p className="text-[10px] uppercase tracking-[0.24em] font-semibold text-[#7A1A22]">
+                      Wedding Gift
+                    </p>
+                    <h2
+                      className="mt-1 text-3xl text-[#4A141A]"
+                      style={{ fontFamily: 'var(--inv-font-display)' }}
+                    >
+                      {data.digital_envelope.sectionTitle}
+                    </h2>
+                    <p className="mt-2.5 text-xs leading-relaxed text-[#764442]">
+                      {data.digital_envelope.subtitle}
+                    </p>
+                  </DioramaObjectReveal>
 
-            <div className="mt-4 space-y-3">
-              {data.digital_envelope.accounts.map((acc, idx) => {
-                const isCopied = copiedId === acc.id;
-                return (
-                  <ScrollRevealItem key={acc.id} enabled={enableMotionReveal} delayMs={idx * 80}>
-                    <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[var(--inv-accent)]">
-                            {acc.provider}
-                          </p>
-                          <p className="mt-0.5 truncate font-mono text-sm font-semibold tracking-wide text-[var(--inv-ink)] tabular-nums">
-                            {acc.accountNumber}
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-[var(--inv-ink-muted)]">
-                            a.n. {acc.accountHolder}
+                  <div className="mt-5 space-y-4">
+                    {data.digital_envelope.accounts.map((acc, idx) => {
+                      const isCopied = copiedId === acc.id;
+                      return (
+                        <DioramaObjectReveal
+                          key={acc.id}
+                          enabled={enableDioramaObjects}
+                          variant="rise"
+                          delay={0.08 + idx * 0.09}
+                          scrollContainerRef={scrollContainerRef}
+                        >
+                          <div className="rounded-xl border border-[#D9BFA8] bg-[#F5EADA]/55 p-4 text-center">
+                            <p className="text-xs font-semibold tracking-wider uppercase text-[#7A1A22]">
+                              {acc.provider}
+                            </p>
+                            <p className="mt-1 font-mono text-sm font-semibold tracking-wide text-[#4A141A] tabular-nums">
+                              {acc.accountNumber}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[#764442]">a.n. {acc.accountHolder}</p>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.97 }}
+                              onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
+                              aria-label={`Salin nomor rekening ${acc.provider}`}
+                              className="mt-3 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md bg-[#7A1A22] px-4 py-1.5 text-xs font-semibold text-[#FFF9F2] hover:bg-[#64141B] transition-colors"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Tersalin</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Salin Rekening</span>
+                                </>
+                              )}
+                            </motion.button>
+                          </div>
+                        </DioramaObjectReveal>
+                      );
+                    })}
+
+                    {data.digital_envelope.giftAddress && (
+                      <DioramaObjectReveal
+                        enabled={enableDioramaObjects}
+                        variant="rise"
+                        delay={0.14}
+                        scrollContainerRef={scrollContainerRef}
+                      >
+                        <div className="pt-3 border-t border-[#D9BFA8]">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7A1A22]">
+                            <Gift className="h-4 w-4" aria-hidden="true" />
+                            <span>Kirim Kado Fisik</span>
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#764442]">
+                            {data.digital_envelope.giftAddress}
                           </p>
                         </div>
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
-                          aria-label={`Salin nomor rekening ${acc.provider}`}
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--inv-accent)] px-3.5 py-2 text-xs font-medium text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Tersalin</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Salin</span>
-                            </>
-                          )}
-                        </motion.button>
+                      </DioramaObjectReveal>
+                    )}
+                  </div>
+                </div>
+              </DioramaObjectReveal>
+            </MinangParallaxArchWindow>
+          );
+        }
+
+        return (
+          <div>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="heading"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              {isEditorialCinema && (
+                <p className="mb-1.5 text-center font-mono text-[10px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+                  CHAPTER 05 · WEDDING GIFT
+                </p>
+              )}
+              <CinematicMaskReveal
+                enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
+              >
+                <h2
+                  className={
+                    isEditorialCinema
+                      ? 'text-center text-3xl tracking-[-0.025em] text-[var(--inv-ink)]'
+                      : 'text-center text-2xl text-[var(--inv-ink)]'
+                  }
+                  style={{ fontFamily: 'var(--inv-font-display)' }}
+                >
+                  {data.digital_envelope.sectionTitle}
+                </h2>
+              </CinematicMaskReveal>
+            </ThemeObjectReveal>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="divider"
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ThemeSectionDivider theme={theme} animated={false} />
+            </ThemeObjectReveal>
+            <ThemeObjectReveal
+              themeId={data.themeId}
+              role="quote"
+              index={1}
+              enabled={enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <p className="mt-2 text-center text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                {data.digital_envelope.subtitle}
+              </p>
+            </ThemeObjectReveal>
+
+            <SectionStaggerContainer
+              stagger={resolveBlockStagger('digital_envelope')}
+              themeId={data.themeId}
+              blockId="digital_envelope"
+              disabled={!enableThemeScrollMotion}
+              scrollContainerRef={scrollContainerRef}
+              className="mt-4 space-y-3"
+            >
+              {data.digital_envelope.accounts.map((acc, idx) => {
+                const isCopied = copiedId === acc.id;
+                const totalGiftItems =
+                  data.digital_envelope.accounts.length +
+                  (data.digital_envelope.giftAddress ? 1 : 0);
+                return (
+                  <StaggerItem key={acc.id} index={idx} total={totalGiftItems}>
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="card"
+                      index={idx}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <div
+                        className={`inv-editorial-card rounded-[var(--inv-radius-card)] border p-4 ${
+                          isEditorialCinema
+                            ? 'border-[var(--inv-paper-border)] bg-[var(--inv-paper-surface)] text-[var(--inv-paper-ink)]'
+                            : 'border-[var(--inv-border)] bg-[var(--inv-surface)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p
+                              className={`text-xs font-semibold ${
+                                isEditorialCinema
+                                  ? 'font-mono tracking-[0.16em] text-[var(--inv-paper-muted)] uppercase'
+                                  : 'text-[var(--inv-accent)]'
+                              }`}
+                            >
+                              {acc.provider}
+                            </p>
+                            <p
+                              className={`mt-0.5 truncate font-mono text-sm font-semibold tracking-wide tabular-nums ${
+                                isEditorialCinema
+                                  ? 'text-[var(--inv-paper-ink)]'
+                                  : 'text-[var(--inv-ink)]'
+                              }`}
+                            >
+                              {acc.accountNumber}
+                            </p>
+                            <p
+                              className={`mt-0.5 truncate text-xs ${
+                                isEditorialCinema
+                                  ? 'text-[var(--inv-paper-muted)]'
+                                  : 'text-[var(--inv-ink-muted)]'
+                              }`}
+                            >
+                              a.n. {acc.accountHolder}
+                            </p>
+                          </div>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.97 }}
+                            onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
+                            aria-label={`Salin nomor rekening ${acc.provider}`}
+                            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 px-3.5 py-2 text-xs font-medium transition-opacity hover:opacity-90 whitespace-nowrap ${
+                              isEditorialCinema
+                                ? 'rounded-sm bg-[var(--inv-paper-ink)] text-[var(--inv-paper-surface)]'
+                                : 'rounded-xl bg-[var(--inv-accent)] text-[var(--inv-accent-contrast)]'
+                            }`}
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Tersalin</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Salin</span>
+                              </>
+                            )}
+                          </motion.button>
+                        </div>
                       </div>
-                    </div>
-                  </ScrollRevealItem>
+                    </ThemeObjectReveal>
+                  </StaggerItem>
                 );
               })}
 
               {data.digital_envelope.giftAddress && (
-                <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--inv-ink)]">
-                    <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                    <span>Kirim Kado Fisik</span>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                    {data.digital_envelope.giftAddress}
-                  </p>
-                </div>
+                <StaggerItem
+                  index={data.digital_envelope.accounts.length}
+                  total={data.digital_envelope.accounts.length + 1}
+                >
+                  <ThemeObjectReveal
+                    themeId={data.themeId}
+                    role="card"
+                    index={data.digital_envelope.accounts.length}
+                    enabled={enableThemeScrollMotion}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <div className="inv-editorial-card rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--inv-ink)]">
+                        <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                        <span>Kirim Kado Fisik</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                        {data.digital_envelope.giftAddress}
+                      </p>
+                    </div>
+                  </ThemeObjectReveal>
+                </StaggerItem>
               )}
-            </div>
+            </SectionStaggerContainer>
           </div>
         );
 
-      case 'rsvp_wishes':
-        return (
+      case 'rsvp_wishes': {
+        const rsvpInner = (
           <div>
-            <h2
-              className="text-center text-2xl text-[var(--inv-ink)]"
-              style={{ fontFamily: 'var(--inv-font-display)' }}
-            >
-              {data.rsvp_wishes.sectionTitle}
-            </h2>
-            <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
-            <p className="mt-2 text-center text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-              {data.rsvp_wishes.subtitle}
-            </p>
-
-            {data.rsvp_wishes.showAttendanceStats && (
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center tabular-nums">
-                <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] py-2.5">
-                  <div className="text-base font-semibold text-[var(--inv-accent)]">
-                    {attendanceStats.hadir}
-                  </div>
-                  <div className="text-[11px] text-[var(--inv-ink-muted)]">Hadir</div>
-                </div>
-                <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] py-2.5">
-                  <div className="text-base font-semibold text-[var(--inv-ink)]">
-                    {attendanceStats.ragu}
-                  </div>
-                  <div className="text-[11px] text-[var(--inv-ink-muted)]">Masih Ragu</div>
-                </div>
-                <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] py-2.5">
-                  <div className="text-base font-semibold text-[var(--inv-ink-muted)]">
-                    {attendanceStats.tidak}
-                  </div>
-                  <div className="text-[11px] text-[var(--inv-ink-muted)]">Berhalangan</div>
-                </div>
-              </div>
+            {isEditorialCinema && (
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="heading"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <p className="mb-1.5 text-center font-mono text-[10px] tracking-[0.25em] text-[var(--inv-accent)] uppercase">
+                  CHAPTER 06 · GUESTBOOK
+                </p>
+              </ThemeObjectReveal>
             )}
-
-            <form
-              onSubmit={handleWishSubmit}
-              className="mt-4 space-y-3 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4"
+            {isMinangDiorama && (
+              <DioramaObjectReveal
+                enabled={enableDioramaObjects}
+                variant="crest"
+                delay={0.05}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <MinangGoldCrest className="w-24 h-10 mb-2" />
+              </DioramaObjectReveal>
+            )}
+            <DioramaObjectReveal
+              enabled={isMinangDiorama && enableDioramaObjects}
+              variant="rise"
+              delay={0.11}
+              scrollContainerRef={scrollContainerRef}
             >
-              <div className="sr-only" aria-hidden="true">
-                <label htmlFor={`rsvp-website-hp-${mode}`}>Website</label>
-                <input
-                  id={`rsvp-website-hp-${mode}`}
-                  type="text"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  value={honeypot}
-                  onChange={(e) => setHoneypot(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`rsvp-name-${mode}`}
-                  className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="heading"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <CinematicMaskReveal
+                  enabled={(isRoyalGateCinematic || isEditorialCinema) && enableMotionReveal}
                 >
-                  Nama Tamu
-                </label>
-                <input
-                  id={`rsvp-name-${mode}`}
-                  type="text"
-                  value={rsvpName}
-                  onChange={(e) => setRsvpName(e.target.value)}
-                  placeholder="Contoh: Budi Santoso"
-                  className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] placeholder:text-[var(--inv-ink-muted)]/60 focus:border-[var(--inv-accent)] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label
-                    htmlFor={`rsvp-status-${mode}`}
-                    className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
+                  <h2
+                    className={
+                      isEditorialCinema
+                        ? 'text-center text-3xl tracking-[-0.025em] text-[var(--inv-ink)]'
+                        : isMinangDiorama
+                        ? 'text-center text-3xl text-[#4A141A]'
+                        : 'text-center text-2xl text-[var(--inv-ink)]'
+                    }
+                    style={{ fontFamily: 'var(--inv-font-display)' }}
                   >
-                    Kehadiran
-                  </label>
-                  <select
-                    id={`rsvp-status-${mode}`}
-                    value={rsvpAttendance}
-                    onChange={(e) => setRsvpAttendance(e.target.value as AttendanceStatus)}
-                    className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] focus:border-[var(--inv-accent)] focus:outline-none"
-                  >
-                    <option value="hadir">Hadir</option>
-                    <option value="ragu">Masih Ragu</option>
-                    <option value="tidak_hadir">Berhalangan</option>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    htmlFor={`rsvp-count-${mode}`}
-                    className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
-                  >
-                    Jumlah Tamu
-                  </label>
-                  <select
-                    id={`rsvp-count-${mode}`}
-                    value={rsvpCount}
-                    disabled={rsvpAttendance !== 'hadir'}
-                    onChange={(e) => setRsvpCount(Number(e.target.value))}
-                    className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] disabled:opacity-50 focus:border-[var(--inv-accent)] focus:outline-none"
-                  >
-                    <option value={1}>1 Orang</option>
-                    <option value={2}>2 Orang</option>
-                    <option value={3}>3 Orang</option>
-                    <option value={4}>4 Orang</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`rsvp-msg-${mode}`}
-                  className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
+                    {data.rsvp_wishes.sectionTitle}
+                  </h2>
+                </CinematicMaskReveal>
+              </ThemeObjectReveal>
+              {!isMinangDiorama && (
+                <ThemeObjectReveal
+                  themeId={data.themeId}
+                  role="divider"
+                  enabled={enableThemeScrollMotion}
+                  scrollContainerRef={scrollContainerRef}
                 >
-                  Ucapan &amp; Doa Restu
-                </label>
-                <textarea
-                  id={`rsvp-msg-${mode}`}
-                  rows={3}
-                  value={rsvpMessage}
-                  onChange={(e) => setRsvpMessage(e.target.value)}
-                  placeholder="Tulis doa terbaik untuk kedua mempelai..."
-                  className="w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] p-3 text-xs text-[var(--inv-ink)] placeholder:text-[var(--inv-ink-muted)]/60 focus:border-[var(--inv-accent)] focus:outline-none"
-                />
-              </div>
-
-              {rsvpFeedback && (
+                  <ThemeSectionDivider theme={theme} animated={false} />
+                </ThemeObjectReveal>
+              )}
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="quote"
+                index={1}
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
                 <p
-                  role="status"
-                  className={`text-xs ${
-                    rsvpFeedback.type === 'error' ? 'text-red-600' : 'text-[var(--inv-accent)]'
+                  className={`mt-2 text-center text-xs leading-relaxed ${
+                    isMinangDiorama ? 'text-[#764442]' : 'text-[var(--inv-ink-muted)]'
                   }`}
                 >
-                  {rsvpFeedback.text}
+                  {data.rsvp_wishes.subtitle}
                 </p>
-              )}
+              </ThemeObjectReveal>
+            </DioramaObjectReveal>
 
-              <motion.button
-                type="submit"
-                whileTap={{ scale: 0.97 }}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
+            {data.rsvp_wishes.showAttendanceStats && (
+              <SectionStaggerContainer
+                stagger={resolveBlockStagger('rsvp_wishes')}
+                themeId={data.themeId}
+                blockId="rsvp_wishes"
+                disabled={isEditorMode || isEcoMode}
+                scrollContainerRef={scrollContainerRef}
+                className="mt-4 grid grid-cols-3 gap-2 text-center tabular-nums"
               >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Kirim Ucapan &amp; RSVP</span>
-              </motion.button>
-            </form>
+                <StaggerItem index={0} total={3}>
+                  <DioramaObjectReveal
+                    enabled={isMinangDiorama && enableDioramaObjects}
+                    variant="pop"
+                    delay={0.06}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="stat"
+                      index={0}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] py-2.5">
+                        <div className="text-base font-semibold text-[var(--inv-accent)]">
+                          {attendanceStats.hadir}
+                        </div>
+                        <div className="text-[11px] text-[var(--inv-ink-muted)]">Hadir</div>
+                      </div>
+                    </ThemeObjectReveal>
+                  </DioramaObjectReveal>
+                </StaggerItem>
+                <StaggerItem index={1} total={3}>
+                  <DioramaObjectReveal
+                    enabled={isMinangDiorama && enableDioramaObjects}
+                    variant="pop"
+                    delay={0.13}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="stat"
+                      index={1}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] py-2.5">
+                        <div className="text-base font-semibold text-[var(--inv-ink)]">
+                          {attendanceStats.ragu}
+                        </div>
+                        <div className="text-[11px] text-[var(--inv-ink-muted)]">Masih Ragu</div>
+                      </div>
+                    </ThemeObjectReveal>
+                  </DioramaObjectReveal>
+                </StaggerItem>
+                <StaggerItem index={2} total={3}>
+                  <DioramaObjectReveal
+                    enabled={isMinangDiorama && enableDioramaObjects}
+                    variant="pop"
+                    delay={0.2}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <ThemeObjectReveal
+                      themeId={data.themeId}
+                      role="stat"
+                      index={2}
+                      enabled={enableThemeScrollMotion}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] py-2.5">
+                        <div className="text-base font-semibold text-[var(--inv-ink-muted)]">
+                          {attendanceStats.tidak}
+                        </div>
+                        <div className="text-[11px] text-[var(--inv-ink-muted)]">Berhalangan</div>
+                      </div>
+                    </ThemeObjectReveal>
+                  </DioramaObjectReveal>
+                </StaggerItem>
+              </SectionStaggerContainer>
+            )}
+
+            <DioramaObjectReveal
+              enabled={isMinangDiorama && enableDioramaObjects}
+              variant="rise"
+              delay={0.12}
+              scrollContainerRef={scrollContainerRef}
+            >
+              <ThemeObjectReveal
+                themeId={data.themeId}
+                role="card"
+                enabled={enableThemeScrollMotion}
+                scrollContainerRef={scrollContainerRef}
+              >
+                <form
+                  onSubmit={handleWishSubmit}
+                  className="mt-4 space-y-3 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4"
+                >
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor={`rsvp-website-hp-${mode}`}>Website</label>
+                  <input
+                    id={`rsvp-website-hp-${mode}`}
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`rsvp-name-${mode}`}
+                    className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
+                  >
+                    Nama Tamu
+                  </label>
+                  <input
+                    id={`rsvp-name-${mode}`}
+                    type="text"
+                    maxLength={60}
+                    value={rsvpName}
+                    onChange={(e) => setRsvpName(e.target.value)}
+                    placeholder="Contoh: Budi Santoso"
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] placeholder:text-[var(--inv-ink-muted)]/60 focus:border-[var(--inv-accent)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor={`rsvp-status-${mode}`}
+                      className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
+                    >
+                      Kehadiran
+                    </label>
+                    <select
+                      id={`rsvp-status-${mode}`}
+                      value={rsvpAttendance}
+                      onChange={(e) => setRsvpAttendance(e.target.value as AttendanceStatus)}
+                      className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] focus:border-[var(--inv-accent)] focus:outline-none"
+                    >
+                      <option value="hadir">Hadir</option>
+                      <option value="ragu">Masih Ragu</option>
+                      <option value="tidak_hadir">Berhalangan</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`rsvp-count-${mode}`}
+                      className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
+                    >
+                      Jumlah Tamu
+                    </label>
+                    <select
+                      id={`rsvp-count-${mode}`}
+                      value={rsvpCount}
+                      disabled={rsvpAttendance !== 'hadir'}
+                      onChange={(e) => setRsvpCount(Number(e.target.value))}
+                      className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] disabled:opacity-50 focus:border-[var(--inv-accent)] focus:outline-none"
+                    >
+                      <option value={1}>1 Orang</option>
+                      <option value={2}>2 Orang</option>
+                      <option value={3}>3 Orang</option>
+                      <option value={4}>4 Orang</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor={`rsvp-msg-${mode}`}
+                      className="block text-xs font-medium text-[var(--inv-ink)]"
+                    >
+                      Ucapan &amp; Doa Restu
+                    </label>
+                    <span className="text-[11px] text-[var(--inv-ink-muted)] tabular-nums">
+                      {rsvpMessage.length}/320
+                    </span>
+                  </div>
+                  <textarea
+                    id={`rsvp-msg-${mode}`}
+                    rows={3}
+                    maxLength={320}
+                    value={rsvpMessage}
+                    onChange={(e) => setRsvpMessage(e.target.value)}
+                    placeholder="Tulis doa terbaik untuk kedua mempelai..."
+                    className="w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] p-3 text-xs text-[var(--inv-ink)] placeholder:text-[var(--inv-ink-muted)]/60 focus:border-[var(--inv-accent)] focus:outline-none"
+                  />
+                </div>
+
+                {rsvpFeedback && (
+                  <p
+                    role="status"
+                    className={`text-xs ${
+                      rsvpFeedback.type === 'error' ? 'text-red-600' : 'text-[var(--inv-accent)]'
+                    }`}
+                  >
+                    {rsvpFeedback.text}
+                  </p>
+                )}
+
+                <motion.button
+                  type="submit"
+                  whileTap={{ scale: 0.97 }}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Kirim Ucapan &amp; RSVP</span>
+                </motion.button>
+                </form>
+              </ThemeObjectReveal>
+            </DioramaObjectReveal>
 
             <div className="mt-4 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--inv-ink-muted)]">
                 <MessageSquareHeart className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
                 <span>{visibleWishes.length} Ucapan &amp; Doa</span>
               </div>
-              {visibleWishes.slice(0, 8).map((wish) => (
-                <article
-                  key={wish.id}
-                  className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-semibold text-[var(--inv-ink)]">
-                      {wish.guestName}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-[var(--inv-accent)]">
-                      {wish.attendance === 'hadir'
-                        ? `Hadir (${wish.guestCount})`
-                        : wish.attendance === 'ragu'
-                        ? 'Masih Ragu'
-                        : 'Berhalangan'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
-                    {wish.message}
-                  </p>
-                </article>
-              ))}
+              <SectionStaggerContainer
+                stagger={resolveBlockStagger('rsvp_wishes')}
+                themeId={data.themeId}
+                blockId="rsvp_wishes"
+                disabled={isEditorMode || isEcoMode}
+                scrollContainerRef={scrollContainerRef}
+                className="space-y-2.5"
+              >
+                {visibleWishes.slice(0, 8).map((wish, idx) => (
+                  <StaggerItem
+                    key={wish.id}
+                    index={idx}
+                    total={Math.min(visibleWishes.length, 8)}
+                  >
+                    <DioramaObjectReveal
+                      enabled={isMinangDiorama && enableDioramaObjects}
+                      variant="rise"
+                      delay={(idx % 3) * 0.06}
+                      scrollContainerRef={scrollContainerRef}
+                    >
+                      <ThemeObjectReveal
+                        themeId={data.themeId}
+                        role="timeline-node"
+                        index={idx % 4}
+                        enabled={enableThemeScrollMotion}
+                        scrollContainerRef={scrollContainerRef}
+                      >
+                        <article className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] p-3.5">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-semibold text-[var(--inv-ink)]">
+                              {wish.guestName}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-[var(--inv-accent)]">
+                              {wish.attendance === 'hadir'
+                                ? `Hadir (${wish.guestCount})`
+                                : wish.attendance === 'ragu'
+                                ? 'Masih Ragu'
+                                : 'Berhalangan'}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                            {wish.message}
+                          </p>
+                        </article>
+                      </ThemeObjectReveal>
+                    </DioramaObjectReveal>
+                  </StaggerItem>
+                ))}
+              </SectionStaggerContainer>
             </div>
           </div>
         );
+
+        if (isMinangDiorama) {
+          return (
+            <MinangParallaxArchWindow
+              photoUrl={data.gallery.photos[0]?.url || data.cover.coverPhoto}
+              hidePhoto={data.hideCouplePhotos}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('rsvp_wishes')}
+              scrollContainerRef={scrollContainerRef}
+              accentButterfly="left"
+            >
+              <DioramaObjectReveal
+                enabled={enableDioramaObjects}
+                variant="arch"
+                scrollContainerRef={scrollContainerRef}
+              >
+                <div
+                  className="rounded-t-[136px] rounded-b-2xl border-2 border-[#C89B46]/50 bg-[#FFFBF4] px-5 pt-9 pb-7 text-[#4A141A] shadow-[0_18px_36px_-18px_rgba(32,6,10,0.68)]"
+                  style={{
+                    ['--inv-canvas' as string]: '#F5EADA',
+                    ['--inv-surface' as string]: '#FFFBF4',
+                    ['--inv-ink' as string]: '#4A141A',
+                    ['--inv-ink-muted' as string]: '#764442',
+                    ['--inv-accent' as string]: '#7A1A22',
+                    ['--inv-accent-contrast' as string]: '#FFF9F2',
+                    ['--inv-border' as string]: '#D9BFA8',
+                  }}
+                >
+                  {rsvpInner}
+                </div>
+              </DioramaObjectReveal>
+            </MinangParallaxArchWindow>
+          );
+        }
+
+        return rsvpInner;
+      }
 
       default:
         return null;
@@ -1162,6 +2932,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   return (
     <MotionConfig reducedMotion="user">
       <div
+        ref={rendererRootRef}
         data-theme={data.themeId}
         data-palette={data.paletteId}
         data-font-pair={data.fontPairId}
@@ -1171,15 +2942,115 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
         style={customPaletteStyle}
       >
         <ThemeBackgroundPattern theme={theme} enableParallax={enableParallax} />
-        <ThemeFloatingParticles
-          type={theme.particlesType}
-          disabled={isEcoMode}
-          viewportFixed={isGuestMode}
-        />
+        {isEditorialCinema && (
+          <FilmGrainOverlay
+            scrollContainerRef={scrollContainerRef}
+            disabled={isEcoMode || isEditorMode}
+          />
+        )}
+        {isRoyalGateCinematic ? (
+          <>
+            <PendopoCandlelightBackdrop disabled={isEcoMode || isEditorMode} />
+            <AmbientGoldDust disabled={isEcoMode} />
+          </>
+        ) : !isMinangDiorama ? (
+          <ThemeFloatingParticles
+            type={theme.particlesType}
+            disabled={isEcoMode}
+            viewportFixed={isGuestMode}
+          />
+        ) : null}
 
         {/* Cover Gate Overlay (100svh) in Guest Mode — animates smoothly out while revealing content behind */}
         <AnimatePresence>
           {isGuestMode && !gateOpened && (
+            isRoyalGateCinematic ? (
+              <motion.div
+                key="royal-gate-stage"
+                data-testid="guest-cover-gate"
+                data-motion-profile="royal-gate"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: isEcoMode ? 0.16 : 0.35, ease: EDITORIAL_EASE },
+                }}
+                className="relative z-20 w-full"
+              >
+                <RoyalGateCover
+                  greeting={data.cover.greeting || 'Undangan Pernikahan'}
+                  coupleTitle={coupleTitle}
+                  monogram={monogram}
+                  eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
+                  venueShort={data.cover.venueShort}
+                  guestName={guestName}
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  coverPhoto={data.cover.coverPhoto}
+                  hidePhoto={data.hideCouplePhotos}
+                  cropMode={framing.cover}
+                  ecoMode={isEcoMode}
+                  onStartAudio={startAudioSync}
+                  onCompleteOpen={() => setGateOpened(true)}
+                />
+              </motion.div>
+            ) : isEditorialCinema ? (
+              <motion.div
+                key="editorial-cinema-stage"
+                data-testid="guest-cover-gate"
+                data-motion-profile="editorial-cinema"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: isEcoMode ? 0.16 : 0.35, ease: EDITORIAL_EASE },
+                }}
+                className="relative z-20 w-full"
+              >
+                <EditorialCinemaCover
+                  coverPhoto={data.cover.coverPhoto}
+                  hidePhoto={data.hideCouplePhotos}
+                  cropMode={framing.cover}
+                  coupleTitle={coupleTitle}
+                  monogram={monogram}
+                  eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
+                  venueShort={data.cover.venueShort}
+                  guestName={guestName}
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  ecoMode={isEcoMode}
+                  onStartAudio={startAudioSync}
+                  onCompleteOpen={() => setGateOpened(true)}
+                />
+              </motion.div>
+            ) : isMinangDiorama ? (
+              <motion.div
+                key="minang-diorama-gate"
+                data-testid="guest-cover-gate"
+                data-motion-profile="minang-diorama"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: isEcoMode ? 0.2 : 0.65, ease: EDITORIAL_EASE },
+                }}
+                className="relative z-20 w-full"
+              >
+                <MinangDioramaCover
+                  greeting={data.cover.greeting || 'The Wedding of'}
+                  groomNickname={data.cover.groomNickname || 'Bagas'}
+                  brideNickname={data.cover.brideNickname || 'Nadin'}
+                  eventDateFormatted={formatShortIndonesianDate(data.cover.eventDate)}
+                  venueShort={data.cover.venueShort}
+                  guestName={guestName}
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  coverPhoto={data.cover.coverPhoto}
+                  coverObjectPos={coverObjectPosition}
+                  hideCouplePhotos={data.hideCouplePhotos}
+                  ecoMode={isEcoMode}
+                  onStartAudio={startAudioSync}
+                  onCompleteOpen={() => setGateOpened(true)}
+                />
+              </motion.div>
+            ) : (
             <motion.div
               key="guest-cover-gate"
               data-testid="guest-cover-gate"
@@ -1311,6 +3182,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 {renderCoverCard(true)}
               </motion.div>
             </motion.div>
+            )
           )}
         </AnimatePresence>
 
@@ -1330,73 +3202,152 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               duration: isGateOpenProfile ? 0.8 : 0.7,
               ease: EDITORIAL_EASE,
             }}
-            className="relative z-10 pb-14"
+            className={`relative z-10 ${isMinangDiorama ? 'pb-0' : 'pb-14'}`}
           >
+            {isEditorialCinema && isGuestMode && (
+              <CinemaChapterIndicator
+                activeChapter={activeCinemaChapter}
+                totalChapters={cinemaChapters.length}
+              />
+            )}
             {visibleBlocks.map((block) => wrapBlock(block.id, block.label, renderBlock(block.id)))}
 
             {/* Personal Guest QR Pass in Guest Mode */}
             {isGuestMode && (
-              <section className="px-4 pt-2 pb-4 sm:px-5">
-                <ScrollRevealItem enabled={enableMotionReveal}>
-                  <div className="inv-editorial-card flex items-center gap-3.5 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink)]">
-                      <QrCode className="h-9 w-9" aria-hidden="true" />
+              <section
+                className={
+                  isMinangDiorama
+                    ? 'bg-[#F5EADA] px-4 py-5 sm:px-5'
+                    : 'px-4 pt-2 pb-4 sm:px-5'
+                }
+              >
+                {isMinangDiorama ? (
+                  <DioramaObjectReveal
+                    enabled={enableDioramaObjects}
+                    variant="rise"
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <div className="flex items-center gap-3.5 rounded-xl border border-[#C89B46]/45 bg-[#FFFBF4] p-4 shadow-sm">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#D9BFA8] bg-[#F5EADA] text-[#4A141A]">
+                        <QrCode className="h-9 w-9" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-[#7A1A22]">
+                          Kartu Akses QR Tamu
+                        </p>
+                        <p className="truncate text-xs font-semibold text-[#4A141A]">
+                          {guestName}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[#764442]">
+                          Tunjukkan kode ini di meja penerima tamu untuk check-in cepat.
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-medium text-[var(--inv-accent)]">
-                        Kartu Akses QR Tamu
-                      </p>
-                      <p className="truncate text-xs font-semibold text-[var(--inv-ink)]">
-                        {guestName}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
-                        Tunjukkan kode ini di meja penerima tamu untuk check-in cepat.
-                      </p>
+                  </DioramaObjectReveal>
+                ) : (
+                  <ThemeObjectReveal
+                    themeId={data.themeId}
+                    role="card"
+                    enabled={enableThemeScrollMotion}
+                    scrollContainerRef={scrollContainerRef}
+                  >
+                    <div className="inv-editorial-card flex items-center gap-3.5 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink)]">
+                        <QrCode className="h-9 w-9" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-medium text-[var(--inv-accent)]">
+                          Kartu Akses QR Tamu
+                        </p>
+                        <p className="truncate text-xs font-semibold text-[var(--inv-ink)]">
+                          {guestName}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
+                          Tunjukkan kode ini di meja penerima tamu untuk check-in cepat.
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </ScrollRevealItem>
+                  </ThemeObjectReveal>
+                )}
               </section>
             )}
 
             {/* Closing & Viral Loop Credit */}
-            <footer className="px-5 pt-4 pb-8 text-center">
-              <ThemeSectionDivider theme={theme} animated={enableMotionReveal} />
-              <p
-                className="text-2xl text-[var(--inv-ink)]"
-                style={{ fontFamily: 'var(--inv-font-display)' }}
-              >
-                {coupleTitle}
-              </p>
-              <p className="mt-1 text-xs text-[var(--inv-ink-muted)]">
-                Terima kasih atas doa restu dan kehadiran Anda.
-              </p>
-
-              {showViralCreditBadge && (
-                <div className="mt-5">
-                  {onOpenVoucherModal ? (
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => onOpenVoucherModal(data.themeId)}
-                      className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] transition-colors hover:border-[var(--inv-accent)] hover:text-[var(--inv-ink)]"
-                    >
-                      <span className="font-semibold text-[var(--inv-ink)]">
-                        Dibuat dengan KalaNikah
-                      </span>
-                      <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
-                        {domainMode === 'trial'
-                          ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
-                          : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
-                      </span>
-                    </motion.button>
-                  ) : (
-                    <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
-                      Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
+            {isMinangDiorama ? (
+              <footer>
+                <MinangClosingScene
+                  coupleTitle={coupleTitle}
+                  coverPhoto={data.cover.coverPhoto}
+                  coverObjectPos={coverObjectPosition}
+                  hideCouplePhotos={data.hideCouplePhotos}
+                  ecoMode={isEcoMode}
+                  isEditorMode={isEditorMode}
+                  stagger={stagger}
+                  scrollContainerRef={scrollContainerRef}
+                >
+                  {showViralCreditBadge && (
+                    <div>
+                      {onOpenVoucherModal ? (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => onOpenVoucherModal(data.themeId)}
+                          className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442] shadow-sm transition-colors hover:border-[#7A1A22] hover:text-[#4A141A]"
+                        >
+                          <span className="font-semibold text-[#4A141A]">
+                            Dibuat dengan KalaNikah
+                          </span>
+                          <span className="mt-0.5 text-[10px] text-[#7A1A22]">
+                            {domainMode === 'trial'
+                              ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
+                              : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                          </span>
+                        </motion.button>
+                      ) : (
+                        <div className="rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442]">
+                          Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
-            </footer>
+                </MinangClosingScene>
+              </footer>
+            ) : (
+              <ThemeClosingStage
+                theme={theme}
+                coupleTitle={coupleTitle}
+                monogram={monogram}
+                enabled={enableThemeScrollMotion}
+                stagger={stagger}
+                scrollContainerRef={scrollContainerRef}
+              >
+                {showViralCreditBadge && (
+                  <div className="mt-5">
+                    {onOpenVoucherModal ? (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => onOpenVoucherModal(data.themeId)}
+                        className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] transition-colors hover:border-[var(--inv-accent)] hover:text-[var(--inv-ink)]"
+                      >
+                        <span className="font-semibold text-[var(--inv-ink)]">
+                          Dibuat dengan KalaNikah
+                        </span>
+                        <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
+                          {domainMode === 'trial'
+                            ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
+                            : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                        </span>
+                      </motion.button>
+                    ) : (
+                      <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
+                        Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </ThemeClosingStage>
+            )}
           </motion.div>
         )}
 
@@ -1464,24 +3415,80 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   </button>
                 </div>
 
-                {/* Main Full-Resolution Photo Area */}
+                {/* Main Full-Resolution Photo Area with Skeleton Loader & Smooth Reveal */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="flex min-h-0 flex-1 items-center justify-center px-3 py-2"
+                  className="relative flex min-h-0 flex-1 items-center justify-center px-3 py-2"
                 >
-                  <motion.img
-                    key={galleryPhotos[lightboxIndex].id}
-                    src={galleryPhotos[lightboxIndex].url}
-                    alt={
-                      galleryPhotos[lightboxIndex].caption ||
-                      `Momen ${coupleTitle} (${lightboxIndex + 1})`
-                    }
-                    referrerPolicy="no-referrer"
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
-                    className="max-h-full max-w-full rounded-xl object-contain"
-                  />
+                  <AnimatePresence>
+                    {lightboxImageStatus === 'loading' && (
+                      <motion.div
+                        key="lightbox-skeleton"
+                        role="status"
+                        aria-live="polite"
+                        data-testid="lightbox-skeleton"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2, ease: EDITORIAL_EASE }}
+                        className="lightbox-shimmer pointer-events-none absolute inset-0 m-auto flex h-[min(60svh,480px)] w-[min(86vw,400px)] flex-col items-center justify-center gap-3 rounded-2xl border border-white/12 bg-white/[0.06]"
+                      >
+                        <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/35">
+                          <Loader2
+                            className="h-5 w-5 animate-spin text-white/80"
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <span className="text-[11px] font-medium tracking-wide text-white/65">
+                          Memuat foto...
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {lightboxImageStatus === 'error' ? (
+                    <div
+                      role="alert"
+                      data-testid="lightbox-error"
+                      className="flex h-[min(46svh,320px)] w-[min(84vw,360px)] flex-col items-center justify-center gap-3 rounded-2xl border border-white/15 bg-white/[0.06] px-6 text-center"
+                    >
+                      <ImageOff className="h-7 w-7 text-white/55" aria-hidden="true" />
+                      <p className="text-xs leading-relaxed text-white/80">
+                        Foto tidak dapat dimuat. Periksa koneksi internet Anda lalu coba lagi.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLightboxImageStatus('loading');
+                          setLightboxRetryCount((c) => c + 1);
+                        }}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/15 px-4 text-xs font-medium text-white transition-colors hover:bg-white/25"
+                      >
+                        <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Muat Ulang</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <motion.img
+                      ref={lightboxImgRef}
+                      key={`${galleryPhotos[lightboxIndex].id}-${lightboxRetryCount}`}
+                      src={galleryPhotos[lightboxIndex].url}
+                      alt={
+                        galleryPhotos[lightboxIndex].caption ||
+                        `Momen ${coupleTitle} (${lightboxIndex + 1})`
+                      }
+                      referrerPolicy="no-referrer"
+                      onLoad={() => setLightboxImageStatus('loaded')}
+                      onError={() => setLightboxImageStatus('error')}
+                      initial={{ opacity: 0, scale: 0.975 }}
+                      animate={{
+                        opacity: lightboxImageStatus === 'loaded' ? 1 : 0,
+                        scale: lightboxImageStatus === 'loaded' ? 1 : 0.975,
+                      }}
+                      transition={{ duration: 0.28, ease: EDITORIAL_EASE }}
+                      className="max-h-full max-w-full rounded-xl object-contain"
+                    />
+                  )}
                 </div>
 
                 {/* Bottom Caption & Navigation Controls */}

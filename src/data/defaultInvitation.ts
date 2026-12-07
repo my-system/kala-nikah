@@ -12,7 +12,7 @@ export const DEFAULT_BLOCKS: BlockConfig[] = [
   { id: 'cover', label: 'Sampul & Pembuka', description: 'Salam, nama pasangan, foto sampul & tombol buka', visible: true },
   { id: 'couple_profile', label: 'Profil Mempelai', description: 'Kutipan pembuka, nama lengkap & orang tua', visible: true },
   { id: 'event_schedule', label: 'Jadwal & Lokasi', description: 'Akad, resepsi, waktu & validasi Google Maps', visible: true },
-  { id: 'gallery', label: 'Galeri & Video', description: 'Foto prewedding & tautan YouTube/Vimeo', visible: true },
+  { id: 'gallery', label: 'Galeri & Video', description: 'Foto prewedding & tautan YouTube/Instagram/Zoom', visible: true },
   { id: 'love_story', label: 'Kisah Cinta', description: 'Linimasa momen spesial perjalanan pasangan', visible: true },
   { id: 'digital_envelope', label: 'Amplop Digital', description: 'Rekening bank & e-wallet sekali salin', visible: true },
   { id: 'rsvp_wishes', label: 'RSVP & Doa Restu', description: 'Konfirmasi kehadiran & buku ucapan tamu', visible: true },
@@ -28,6 +28,12 @@ export function createDefaultInvitationData(themeId: ThemeId = 'minimalis-japand
     'floral-garden-25d': ASSET_IMAGES.coverFloral,
     'adat-minang-emas': ASSET_IMAGES.coverMinang,
     'exclusive-3d-royal': ASSET_IMAGES.coverRoyal3d,
+    'adat-sunda-melati': ASSET_IMAGES.coverFloral,
+    'adat-bali-pawiwahan': ASSET_IMAGES.coverKeraton,
+    'editorial-monokrom': ASSET_IMAGES.coverJapandi,
+    'pendopo-cahaya-cinematic': ASSET_IMAGES.coverKeraton,
+    'layar-kisah-cinema': ASSET_IMAGES.coverJapandi,
+    'ranah-minang-diorama': ASSET_IMAGES.coverMinang,
   };
   const coverPhoto = coverPhotoMap[safeThemeId] || ASSET_IMAGES.coverJapandi;
 
@@ -47,7 +53,7 @@ export function createDefaultInvitationData(themeId: ThemeId = 'minimalis-japand
       bride: 'auto_face',
     },
     whatsappTemplate:
-      "Assalamu'alaikum Wr. Wb.\n\nKepada Yth. Bapak/Ibu/Saudara/i [Nama Tamu],\n\nTanpa mengurangi rasa hormat, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:\n\n*Bagas & Nadin*\nSabtu, 16 Mei 2026 · Plataran Menteng, Jakarta\n\nInformasi lengkap & peta lokasi tersedia di tautan resmi berikut:\n[Link Undangan]\n\nMerupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
+      "Assalamu'alaikum Wr. Wb.\n\nKepada Yth. Bapak/Ibu/Saudara/i [Nama Tamu],\n\nTanpa mengurangi rasa hormat, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:\n\n*Bagas & Nadin*\nSabtu, 19 Desember 2026 · Plataran Menteng, Jakarta\n\nInformasi lengkap & peta lokasi tersedia di tautan resmi berikut:\n[Link Undangan]\n\nMerupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
     blocks: DEFAULT_BLOCKS.map((b) => ({ ...b })),
     cover: {
       greeting: 'The Wedding of',

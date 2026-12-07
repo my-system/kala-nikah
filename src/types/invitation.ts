@@ -4,7 +4,17 @@ export type ThemeId =
   | 'islami-syari'
   | 'floral-garden-25d'
   | 'adat-minang-emas'
-  | 'exclusive-3d-royal';
+  | 'exclusive-3d-royal'
+  | 'adat-sunda-melati'
+  | 'adat-bali-pawiwahan'
+  | 'editorial-monokrom'
+  | 'pendopo-cahaya-cinematic'
+  | 'layar-kisah-cinema'
+  | 'ranah-minang-diorama';
+
+export type ThemeCategory = 'adat' | 'modern' | 'islami' | 'royal';
+
+export type CinematicProfile = 'none' | 'royal-gate' | 'editorial-cinema' | 'minang-diorama';
 
 export type FontPairId =
   | 'editorial-serif'
@@ -221,23 +231,32 @@ export interface ThemeManifest {
   id: ThemeId;
   name: string;
   shortName: string;
+  category: ThemeCategory;
+  badge?: string;
   tagline: string;
   description: string;
   motionProfile: 'fade-calm' | 'gate-open';
+  cinematicProfile?: CinematicProfile;
   archShape:
     | 'soft-arch'
     | 'gunungan-arch'
     | 'islamic-dome'
     | 'botanical-arch'
     | 'gonjong-arch'
-    | 'royal-arch';
+    | 'royal-arch'
+    | 'siger-arch'
+    | 'candi-bentar'
+    | 'editorial-frame';
   patternType:
     | 'linen-botanical'
     | 'batik-parang'
     | 'arabesque-grid'
     | 'floral-vine'
     | 'songket-diamond'
-    | 'royal-filigree';
+    | 'royal-filigree'
+    | 'mega-mendung'
+    | 'patra-bali'
+    | 'editorial-grid';
   particlesType?: 'none' | 'gold-dust' | 'petals';
   supports3dRoyal?: boolean;
   showBismillahHeader: boolean;

@@ -7,6 +7,7 @@ import {
   Copy,
   Cpu,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
   Globe,
@@ -19,6 +20,7 @@ import {
   QrCode,
   Redo2,
   RotateCcw,
+  Search,
   Send,
   SlidersHorizontal,
   Sparkles,
@@ -49,10 +51,12 @@ import {
 } from '../../data/themes';
 import {
   buildGuestInviteUrl,
+  buildGuestsCsv,
   buildWhatsAppMessage,
   buildWhatsAppShareUrl,
   createHistory,
   formatIndonesianDate,
+  parseBulkGuestLines,
   pushHistory,
   redoHistory,
   slugifyCouple,
@@ -80,7 +84,7 @@ interface StudioEditorProps {
   onUpgradeTier: (nextTier: TierId, paidAmount: number) => void;
   onUpdateGuests: (next: GuestItem[]) => void;
   onToggleWishHidden: (wishId: string) => void;
-  onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'>) => void;
+  onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }) => void;
   onOpenGuestPreview: () => void;
   onBackToLanding: () => void;
   onNotify: (message: string, variant?: 'success' | 'warning') => void;
@@ -111,6 +115,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   // Contextual editing state
   const [activeBlockId, setActiveBlockId] = useState<BlockType | null>(null);
   const [mobileSheetMode, setMobileSheetMode] = useState<'none' | 'block' | 'sections'>('none');
+  const liveCanvasScrollRef = useRef<HTMLDivElement>(null);
 
   // AI Concierge, AI Theme Matcher & Billing QRIS modal state
   const [aiOpen, setAiOpen] = useState(false);
@@ -121,17 +126,29 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   // Audio preview state inside Theme & Style drawer
   const [previewingAudio, setPreviewingAudio] = useState(false);
 
-  // Guest add form state
+  // Guest add, bulk import, search & filter state
+  const [guestAddMode, setGuestAddMode] = useState<'single' | 'bulk'>('single');
   const [newGuestName, setNewGuestName] = useState('');
   const [newGuestGroup, setNewGuestGroup] = useState('Sahabat');
   const [newGuestPhone, setNewGuestPhone] = useState('');
+  const [bulkGuestText, setBulkGuestText] = useState('');
+  const [bulkGuestGroup, setBulkGuestGroup] = useState('Tamu Undangan');
+  const [guestSearchQuery, setGuestSearchQuery] = useState('');
+  const [guestStatusFilter, setGuestStatusFilter] = useState<'all' | 'unsent' | 'checked-in'>(
+    'all'
+  );
   const [copiedGuestId, setCopiedGuestId] = useState<string | null>(null);
 
   // Publish toast state
   const [publishToast, setPublishToast] = useState<string | null>(null);
+  const [themeCategoryFilter, setThemeCategoryFilter] = useState<
+    'semua' | 'adat' | 'modern' | 'islami-royal'
+  >('semua');
 
   const AUTOSAVE_DEBOUNCE_MS = 1500;
   const autosaveTimerRef = useRef<number | null>(null);
+  const copiedGuestTimerRef = useRef<number | null>(null);
+  const publishToastTimerRef = useRef<number | null>(null);
   const currentDraft = history.present;
   const latestDraftRef = useRef<InvitationData>(currentDraft);
   const hasPendingSaveRef = useRef(false);
@@ -197,11 +214,19 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     return weddingAudio.subscribe(setPreviewingAudio);
   }, []);
 
-  // Cleanup audio & flush pending autosave on unmount
+  // Cleanup audio, UI timers & flush pending autosave on unmount
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (copiedGuestTimerRef.current !== null) {
+        window.clearTimeout(copiedGuestTimerRef.current);
+        copiedGuestTimerRef.current = null;
+      }
+      if (publishToastTimerRef.current !== null) {
+        window.clearTimeout(publishToastTimerRef.current);
+        publishToastTimerRef.current = null;
+      }
       flushPendingAutosave(false);
       weddingAudio.stop();
     };
@@ -344,6 +369,62 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     onNotify(`Tamu "${clean}" ditambahkan ke daftar undangan.`);
   };
 
+  const handleBulkImportGuests = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseBulkGuestLines(bulkGuestText, bulkGuestGroup);
+    if (parsed.length === 0) {
+      onNotify('Tempel minimal satu nama tamu untuk diimpor.', 'warning');
+      return;
+    }
+
+    const existingNames = new Set(guests.map((g) => g.name.trim().toLowerCase()));
+    const freshEntries = parsed.filter((item) => !existingNames.has(item.name.toLowerCase()));
+    const skippedDuplicates = parsed.length - freshEntries.length;
+
+    if (freshEntries.length === 0) {
+      onNotify(
+        `Semua ${skippedDuplicates} nama yang ditempel sudah ada di daftar tamu.`,
+        'warning'
+      );
+      return;
+    }
+
+    const baseTs = Date.now();
+    const nextItems: GuestItem[] = freshEntries.map((entry, idx) => ({
+      id: `gst-${baseTs}-${idx}`,
+      name: entry.name,
+      group: entry.group,
+      phone: entry.phone,
+      sent: false,
+      checkedInAt: null,
+    }));
+
+    onUpdateGuests([...nextItems, ...guests]);
+    setBulkGuestText('');
+    if (skippedDuplicates > 0) {
+      onNotify(
+        `${nextItems.length} tamu baru berhasil diimpor (${skippedDuplicates} duplikat dilewati).`
+      );
+    } else {
+      onNotify(`${nextItems.length} tamu baru berhasil diimpor ke daftar undangan.`);
+    }
+  };
+
+  const handleDownloadGuestsCsv = () => {
+    const csvContent = buildGuestsCsv(guests, wishes);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const safeSlug = (project.slug || 'undangan').replace(/[^a-z0-9-_]/gi, '-');
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `daftar-tamu-${safeSlug}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    onNotify(`File daftar-tamu-${safeSlug}.csv berhasil diunduh.`);
+  };
+
   const handleToggleGuestCheckIn = (guest: GuestItem) => {
     const isNowCheckedIn = !guest.checkedInAt;
     const nowIso = new Date().toISOString();
@@ -368,16 +449,28 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      const el = document.createElement('textarea');
-      el.value = url;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+      try {
+        const el = document.createElement('textarea');
+        el.value = url;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      } catch {
+        // Safely ignore clipboard failure in restricted browsers
+      }
     }
     setCopiedGuestId(guest.id);
     onNotify(`Tautan personal untuk ${guest.name} tersalin.`);
-    window.setTimeout(() => setCopiedGuestId((c) => (c === guest.id ? null : c)), 2000);
+    if (copiedGuestTimerRef.current !== null) {
+      window.clearTimeout(copiedGuestTimerRef.current);
+    }
+    copiedGuestTimerRef.current = window.setTimeout(() => {
+      copiedGuestTimerRef.current = null;
+      if (isMountedRef.current) {
+        setCopiedGuestId((c) => (c === guest.id ? null : c));
+      }
+    }, 2000);
   };
 
   const handlePublishClick = () => {
@@ -388,7 +481,15 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     const msg = `Undangan berhasil diterbitkan sebagai Versi v${project.publishedVersion + 1}!`;
     setPublishToast(msg);
     onNotify(msg);
-    window.setTimeout(() => setPublishToast(null), 4000);
+    if (publishToastTimerRef.current !== null) {
+      window.clearTimeout(publishToastTimerRef.current);
+    }
+    publishToastTimerRef.current = window.setTimeout(() => {
+      publishToastTimerRef.current = null;
+      if (isMountedRef.current) {
+        setPublishToast(null);
+      }
+    }, 4000);
   };
 
   const hasUnpublishedChanges = useMemo(() => {
@@ -556,13 +657,53 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
       <div>
         <h2 className="text-sm font-semibold text-neutral-950">
-          6 Tema Undangan (Ganti 1-Klik)
+          12 Tema Undangan (Ganti 1-Klik)
         </h2>
         <p className="mt-0.5 text-xs text-neutral-500">
           Semua data acara, foto, dan rekening tetap aman saat Anda berganti tema.
         </p>
+
+        <div
+          role="tablist"
+          aria-label="Filter kategori tema studio"
+          className="mt-3 grid grid-cols-2 gap-1.5"
+        >
+          {(
+            [
+              { id: 'semua', label: 'Semua' },
+              { id: 'adat', label: 'Adat Nusantara' },
+              { id: 'modern', label: 'Modern' },
+              { id: 'islami-royal', label: 'Islami & Royal' },
+            ] as const
+          ).map((tab) => {
+            const active = themeCategoryFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => setThemeCategoryFilter(tab.id)}
+                className={`min-h-[44px] rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-[#0C261F] bg-[#0C261F] text-[#F4F0E6]'
+                    : 'border-[#E2DACA] bg-[#F4F0E6]/70 text-[#3F453E] hover:border-[#C5B79B] hover:bg-[#F4F0E6] hover:text-[#0C261F]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="mt-3 grid grid-cols-1 gap-2.5">
-          {THEME_LIST.map((theme) => {
+          {THEME_LIST.filter((theme) => {
+            if (themeCategoryFilter === 'semua') return true;
+            if (themeCategoryFilter === 'islami-royal') {
+              return theme.category === 'islami' || theme.category === 'royal';
+            }
+            return theme.category === themeCategoryFilter;
+          }).map((theme) => {
             const active = currentDraft.themeId === theme.id;
             return (
               <button
@@ -577,9 +718,16 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                 }`}
               >
                 <div className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-neutral-950">
-                    {theme.name}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold text-neutral-950">
+                      {theme.name}
+                    </span>
+                    {theme.badge && (
+                      <span className="shrink-0 rounded-md border border-[#DFC187]/60 bg-[#0C1C17] px-1.5 py-0.5 text-[10px] font-semibold text-[#DFC187]">
+                        {theme.badge}
+                      </span>
+                    )}
+                  </div>
                   <span className="block truncate text-[11px] text-neutral-500">
                     {theme.tagline}
                   </span>
@@ -796,6 +944,27 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     const checkedInCount = guests.filter((g) => Boolean(g.checkedInAt)).length;
     const sentCount = guests.filter((g) => g.sent).length;
 
+    const existingNameSet = new Set(guests.map((g) => g.name.trim().toLowerCase()));
+    const parsedBulkPreview = parseBulkGuestLines(bulkGuestText, bulkGuestGroup);
+    const bulkNewCount = parsedBulkPreview.filter(
+      (item) => !existingNameSet.has(item.name.toLowerCase())
+    ).length;
+    const bulkDuplicateCount = parsedBulkPreview.length - bulkNewCount;
+
+    const normalizedQuery = guestSearchQuery.trim().toLowerCase();
+    const filteredGuests = guests.filter((guest) => {
+      if (guestStatusFilter === 'unsent' && guest.sent) return false;
+      if (guestStatusFilter === 'checked-in' && !guest.checkedInAt) return false;
+      if (!normalizedQuery) return true;
+      return (
+        guest.name.toLowerCase().includes(normalizedQuery) ||
+        guest.group.toLowerCase().includes(normalizedQuery)
+      );
+    });
+
+    const isGuestListFiltered =
+      normalizedQuery.length > 0 || guestStatusFilter !== 'all';
+
     return (
       <div className="space-y-5">
         {/* Summary & QR Check-in Counter */}
@@ -847,150 +1016,334 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           </p>
         </div>
 
-        {/* Add Guest Form */}
-        <form
-          onSubmit={handleAddGuest}
-          className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3"
-        >
-          <h3 className="text-xs font-semibold text-neutral-900">Tambah Tamu Undangan</h3>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <input
-              aria-label="Nama tamu baru"
-              type="text"
-              value={newGuestName}
-              onChange={(e) => setNewGuestName(e.target.value)}
-              placeholder="Contoh: Bapak Hendra & Ibu"
-              className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs focus:border-emerald-800 focus:bg-white focus:outline-none"
-            />
-            <input
-              aria-label="Nomor WhatsApp tamu"
-              type="tel"
-              value={newGuestPhone}
-              onChange={(e) => setNewGuestPhone(e.target.value)}
-              placeholder="0812xxxxxxxx (opsional)"
-              className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs tabular-nums focus:border-emerald-800 focus:bg-white focus:outline-none"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              aria-label="Kategori grup tamu"
-              type="text"
-              value={newGuestGroup}
-              onChange={(e) => setNewGuestGroup(e.target.value)}
-              placeholder="Grup (Keluarga / Kantor)"
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs focus:border-emerald-800 focus:bg-white focus:outline-none"
-            />
+        {/* Add Guest Card (Single + Bulk Import Mode Switcher) */}
+        <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
+          <div
+            role="tablist"
+            aria-label="Mode tambah tamu undangan"
+            className="grid grid-cols-2 gap-1.5 rounded-xl bg-neutral-100 p-1"
+          >
             <button
-              type="submit"
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-emerald-900 px-4 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+              type="button"
+              role="tab"
+              aria-selected={guestAddMode === 'single'}
+              onClick={() => setGuestAddMode('single')}
+              className={`min-h-[44px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                guestAddMode === 'single'
+                  ? 'bg-white text-emerald-950 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Tambah</span>
+              Tambah 1 Tamu
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={guestAddMode === 'bulk'}
+              onClick={() => setGuestAddMode('bulk')}
+              className={`min-h-[44px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                guestAddMode === 'bulk'
+                  ? 'bg-white text-emerald-950 shadow-xs'
+                  : 'text-neutral-600 hover:text-neutral-900'
+              }`}
+            >
+              Impor Massal
             </button>
           </div>
-        </form>
+
+          {guestAddMode === 'single' ? (
+            <form onSubmit={handleAddGuest} className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input
+                  aria-label="Nama tamu baru"
+                  type="text"
+                  value={newGuestName}
+                  onChange={(e) => setNewGuestName(e.target.value)}
+                  placeholder="Contoh: Bapak Hendra & Ibu"
+                  className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs focus:border-emerald-800 focus:bg-white focus:outline-none"
+                />
+                <input
+                  aria-label="Nomor WhatsApp tamu"
+                  type="tel"
+                  value={newGuestPhone}
+                  onChange={(e) => setNewGuestPhone(e.target.value)}
+                  placeholder="0812xxxxxxxx (opsional)"
+                  className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs tabular-nums focus:border-emerald-800 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  aria-label="Kategori grup tamu"
+                  type="text"
+                  value={newGuestGroup}
+                  onChange={(e) => setNewGuestGroup(e.target.value)}
+                  placeholder="Grup (Keluarga / Kantor)"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs focus:border-emerald-800 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-emerald-900 px-4 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Tambah</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleBulkImportGuests} className="space-y-2.5">
+              <p className="text-[11px] leading-relaxed text-neutral-500">
+                Tempel banyak nama sekaligus (1 tamu per baris). Bisa pakai format nama saja atau{' '}
+                <span className="font-medium text-neutral-700">Nama, Nomor WA, Grup</span>.
+              </p>
+              <textarea
+                aria-label="Daftar nama tamu massal"
+                rows={5}
+                value={bulkGuestText}
+                onChange={(e) => setBulkGuestText(e.target.value)}
+                placeholder={'Bapak Hendra & Ibu\nIbu Sari, 081234567890, Keluarga'}
+                className="w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3 text-xs leading-relaxed text-neutral-900 focus:border-emerald-800 focus:bg-white focus:outline-none"
+              />
+              <input
+                aria-label="Grup bawaan impor massal"
+                type="text"
+                value={bulkGuestGroup}
+                onChange={(e) => setBulkGuestGroup(e.target.value)}
+                placeholder="Grup bawaan (misal: Tamu Undangan / Kantor)"
+                className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs focus:border-emerald-800 focus:bg-white focus:outline-none"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <p className="text-[11px] font-medium text-neutral-600 tabular-nums">
+                  {parsedBulkPreview.length === 0 ? (
+                    'Belum ada nama terdeteksi'
+                  ) : (
+                    <>
+                      <span className="font-semibold text-emerald-900">
+                        {bulkNewCount} tamu baru
+                      </span>{' '}
+                      terdeteksi
+                      {bulkDuplicateCount > 0 ? ` (${bulkDuplicateCount} duplikat)` : ''}
+                    </>
+                  )}
+                </p>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-900 px-4 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Impor ke Daftar Tamu</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Search & Status Filter Bar */}
+        <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 space-y-2.5">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
+              aria-hidden="true"
+            />
+            <input
+              aria-label="Cari tamu berdasarkan nama atau grup"
+              type="text"
+              value={guestSearchQuery}
+              onChange={(e) => setGuestSearchQuery(e.target.value)}
+              placeholder="Cari nama atau grup tamu..."
+              className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] pl-9 pr-10 text-xs text-neutral-900 focus:border-emerald-800 focus:bg-white focus:outline-none"
+            />
+            {guestSearchQuery && (
+              <button
+                type="button"
+                aria-label="Bersihkan pencarian tamu"
+                onClick={() => setGuestSearchQuery('')}
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div
+            role="tablist"
+            aria-label="Filter status tamu"
+            className="grid grid-cols-3 gap-1.5"
+          >
+            {(
+              [
+                { id: 'all', label: 'Semua' },
+                { id: 'unsent', label: 'Belum Dikirim' },
+                { id: 'checked-in', label: 'Sudah Check-in' },
+              ] as const
+            ).map((filterTab) => {
+              const active = guestStatusFilter === filterTab.id;
+              return (
+                <button
+                  key={filterTab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setGuestStatusFilter(filterTab.id)}
+                  className={`min-h-[44px] rounded-xl border px-2 text-[11px] font-semibold leading-tight transition-colors ${
+                    active
+                      ? 'border-emerald-900 bg-emerald-900 text-white'
+                      : 'border-neutral-200 bg-[#FAFAFA] text-neutral-700 hover:bg-neutral-100'
+                  }`}
+                >
+                  {filterTab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Guest List + QR Check-in Simulation */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs text-neutral-600">
-            <span className="font-semibold text-neutral-900">Daftar Tamu ({guests.length})</span>
-            <span className="truncate text-[11px]">Simulasi QR &amp; link ?to=</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
+            <div className="min-w-0">
+              <span className="font-semibold text-neutral-900 tabular-nums">
+                Daftar Tamu (
+                {isGuestListFiltered
+                  ? `${filteredGuests.length} dari ${guests.length}`
+                  : guests.length}
+                )
+              </span>
+              <span className="block truncate text-[11px] text-neutral-500">
+                Simulasi QR &amp; link ?to=
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadGuestsCsv}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-800 hover:border-emerald-800/40 hover:bg-emerald-50/40 hover:text-emerald-950 whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Unduh CSV</span>
+            </button>
           </div>
-          {guests.map((guest) => {
-            const inviteUrl = buildGuestInviteUrl(domainMode, project.slug, guest.name);
-            const waMsg = buildWhatsAppMessage(currentDraft.whatsappTemplate, guest.name, inviteUrl);
-            const waHref = buildWhatsAppShareUrl(guest.phone, waMsg);
-            const checkedInTime = guest.checkedInAt
-              ? new Date(guest.checkedInAt).toLocaleTimeString('id-ID', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : null;
 
-            return (
-              <div
-                key={guest.id}
-                className="rounded-xl border border-neutral-200 bg-white p-3.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-neutral-950">{guest.name}</p>
-                    <p className="mt-0.5 text-[11px] text-neutral-500">
-                      {guest.group} · {guest.sent ? 'Sudah dikirim' : 'Belum dikirim'}
-                      {checkedInTime && (
-                        <span className="font-medium text-emerald-800 tabular-nums">
-                          {' '}
-                          · Hadir {checkedInTime}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Hapus tamu ${guest.name}`}
-                    onClick={() => {
-                      onUpdateGuests(guests.filter((g) => g.id !== guest.id));
-                      onNotify(`Tamu "${guest.name}" dihapus dari daftar.`);
-                    }}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-neutral-400 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="mt-2.5 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyGuestLink(guest)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-2.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100 whitespace-nowrap"
-                  >
-                    {copiedGuestId === guest.id ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
-                        <span>Tersalin</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Salin Link</span>
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href={waHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() =>
-                      onUpdateGuests(
-                        guests.map((g) => (g.id === guest.id ? { ...g, sent: true } : g))
-                      )
-                    }
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-900 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Kirim WA</span>
-                  </a>
-                </div>
-
+          {filteredGuests.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white px-4 py-6 text-center space-y-2.5">
+              <p className="text-xs font-medium text-neutral-700">
+                {guests.length === 0
+                  ? 'Belum ada tamu di daftar undangan Anda.'
+                  : 'Tidak ada tamu yang cocok dengan pencarian atau filter ini.'}
+              </p>
+              {isGuestListFiltered && (
                 <button
                   type="button"
-                  onClick={() => handleToggleGuestCheckIn(guest)}
-                  className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
-                    guest.checkedInAt
-                      ? 'border-emerald-800/30 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
-                      : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
-                  }`}
+                  onClick={() => {
+                    setGuestSearchQuery('');
+                    setGuestStatusFilter('all');
+                  }}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
                 >
-                  <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {guest.checkedInAt
-                      ? `Tercatat Hadir (${checkedInTime}) · Batalkan`
-                      : 'Scan QR Check-in (Simulasi)'}
-                  </span>
+                  Tampilkan Semua Tamu
                 </button>
-              </div>
-            );
-          })}
+              )}
+            </div>
+          ) : (
+            filteredGuests.map((guest) => {
+              const inviteUrl = buildGuestInviteUrl(domainMode, project.slug, guest.name);
+              const waMsg = buildWhatsAppMessage(
+                currentDraft.whatsappTemplate,
+                guest.name,
+                inviteUrl
+              );
+              const waHref = buildWhatsAppShareUrl(guest.phone, waMsg);
+              const checkedInTime = guest.checkedInAt
+                ? new Date(guest.checkedInAt).toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : null;
+
+              return (
+                <div
+                  key={guest.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-neutral-950">
+                        {guest.name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-neutral-500">
+                        {guest.group} · {guest.sent ? 'Sudah dikirim' : 'Belum dikirim'}
+                        {checkedInTime && (
+                          <span className="font-medium text-emerald-800 tabular-nums">
+                            {' '}
+                            · Hadir {checkedInTime}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Hapus tamu ${guest.name}`}
+                      onClick={() => {
+                        onUpdateGuests(guests.filter((g) => g.id !== guest.id));
+                        onNotify(`Tamu "${guest.name}" dihapus dari daftar.`);
+                      }}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-neutral-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyGuestLink(guest)}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-2.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100 whitespace-nowrap"
+                    >
+                      {copiedGuestId === guest.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+                          <span>Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Salin Link</span>
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        onUpdateGuests(
+                          guests.map((g) => (g.id === guest.id ? { ...g, sent: true } : g))
+                        )
+                      }
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-900 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Kirim WA</span>
+                    </a>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleGuestCheckIn(guest)}
+                    className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                      guest.checkedInAt
+                        ? 'border-emerald-800/30 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
+                        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                    }`}
+                  >
+                    <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {guest.checkedInAt
+                        ? `Tercatat Hadir (${checkedInTime}) · Batalkan`
+                        : 'Scan QR Check-in (Simulasi)'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
 
         {/* Wishes Moderation */}
@@ -1422,6 +1775,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               </div>
 
               <div
+                ref={liveCanvasScrollRef}
                 data-testid="studio-live-canvas"
                 className="max-h-[calc(100dvh-205px)] overflow-y-auto rounded-[24px] bg-white lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
               >
@@ -1433,6 +1787,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   activeBlockId={activeBlockId}
                   onSelectBlock={handleSelectBlock}
                   wishes={wishes}
+                  scrollContainerRef={liveCanvasScrollRef}
                   onSubmitWish={onAddWish}
                 />
               </div>

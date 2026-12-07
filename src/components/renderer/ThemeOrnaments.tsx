@@ -155,6 +155,123 @@ export function ThemeCornerOrnament({ theme, className = '' }: CornerProps) {
     );
   }
 
+  if (theme.id === 'adat-sunda-melati') {
+    return (
+      <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
+        {/* Lekuk Siger Sunda */}
+        <path
+          d="M5 72C5 44 12 22 24 12C34 4 50 5 74 5"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeOpacity="0.62"
+        />
+        <path
+          d="M12 58C14 38 22 24 38 15C46 11 56 10 66 10"
+          stroke="currentColor"
+          strokeWidth="0.9"
+          strokeOpacity="0.4"
+        />
+        {/* Ronce Melati */}
+        <circle cx="18" cy="22" r="2.6" fill="currentColor" fillOpacity="0.55" />
+        <circle cx="14" cy="31" r="2.2" fill="currentColor" fillOpacity="0.4" />
+        <circle cx="12" cy="40" r="1.9" fill="currentColor" fillOpacity="0.32" />
+        <path
+          d="M24 15C28 11 33 11 36 15C32 19 28 19 24 15Z"
+          fill="currentColor"
+          fillOpacity="0.32"
+          stroke="currentColor"
+          strokeWidth="0.85"
+          strokeOpacity="0.6"
+        />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'adat-bali-pawiwahan') {
+    return (
+      <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
+        {/* Ukiran geometris Patra Bali bertingkat */}
+        <path
+          d="M4 76V16H10V10H16V4H76"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeOpacity="0.72"
+        />
+        <path
+          d="M12 64V22H18V18H22V12H64"
+          stroke="currentColor"
+          strokeWidth="1"
+          strokeOpacity="0.48"
+        />
+        <path
+          d="M22 22L30 16L36 22L30 28L22 22Z"
+          fill="currentColor"
+          fillOpacity="0.42"
+        />
+        <path
+          d="M16 34L22 28L28 34L22 40L16 34Z"
+          stroke="currentColor"
+          strokeWidth="1"
+          strokeOpacity="0.62"
+        />
+        <circle cx="16" cy="16" r="2.2" fill="currentColor" fillOpacity="0.75" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'pendopo-cahaya-cinematic') {
+    return (
+      <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
+        {/* Ukiran sudut Pendopo Cahaya emas sampanye */}
+        <path
+          d="M4 76V16C4 9.373 9.373 4 16 4H76"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeOpacity="0.78"
+        />
+        <path
+          d="M11 62V20C11 15.029 15.029 11 20 11H62"
+          stroke="currentColor"
+          strokeWidth="0.9"
+          strokeOpacity="0.48"
+        />
+        <path
+          d="M16 16L24 10L30 16L24 22L16 16Z"
+          fill="currentColor"
+          fillOpacity="0.45"
+        />
+        <path
+          d="M16 32C21 25 27 20 35 17C28 24 24 30 22 38C20 34 18 33 16 32Z"
+          stroke="currentColor"
+          strokeWidth="0.95"
+          strokeOpacity="0.68"
+        />
+        <circle cx="11" cy="11" r="2.1" fill="currentColor" fillOpacity="0.82" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'editorial-monokrom' || theme.id === 'layar-kisah-cinema') {
+    return (
+      <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
+        {/* Garis siku bingkai majalah minimalis presisi */}
+        <path
+          d="M6 56V6H56"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeOpacity="0.68"
+        />
+        <path
+          d="M12 36V12H36"
+          stroke="currentColor"
+          strokeWidth="0.7"
+          strokeOpacity="0.35"
+        />
+        <rect x="6" y="6" width="3.5" height="3.5" fill="currentColor" fillOpacity="0.75" />
+      </svg>
+    );
+  }
+
   // Minimalis Japandi
   return (
     <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
@@ -181,7 +298,7 @@ function AnimatedCornerOrnaments({
   const { scrollY } = useScroll();
   const topY = useTransform(scrollY, [0, 1200], [-10, 10]);
   const bottomY = useTransform(scrollY, [0, 1200], [10, -10]);
-  const isFloral = theme.id === 'floral-garden-25d';
+  const isFloral = theme.id === 'floral-garden-25d' || theme.id === 'adat-sunda-melati';
   const sizeClass = 'pointer-events-none absolute w-11 h-11 text-[var(--inv-accent)]';
   const swayClass = isFloral ? 'animate-botanical-sway' : '';
 
@@ -373,6 +490,98 @@ function ThemeSectionDividerSvg({ theme }: { theme: ThemeManifest }) {
           fill="currentColor"
           fillOpacity="0.14"
         />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'adat-sunda-melati') {
+    return (
+      <svg
+        viewBox="0 0 220 26"
+        fill="none"
+        aria-hidden="true"
+        className="mx-auto my-3 h-6 w-48 text-[var(--inv-accent)]"
+      >
+        <line x1="12" y1="15" x2="78" y2="15" stroke="currentColor" strokeOpacity="0.4" />
+        <line x1="142" y1="15" x2="208" y2="15" stroke="currentColor" strokeOpacity="0.4" />
+        {/* Mahkota Siger Sunda */}
+        <path
+          d="M84 18C92 16 96 10 101 12L110 3L119 12C124 10 128 16 136 18C126 20 118 19 110 21C102 19 94 20 84 18Z"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          fill="currentColor"
+          fillOpacity="0.16"
+        />
+        <circle cx="110" cy="13" r="2.2" fill="currentColor" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'adat-bali-pawiwahan') {
+    return (
+      <svg
+        viewBox="0 0 220 26"
+        fill="none"
+        aria-hidden="true"
+        className="mx-auto my-3 h-6 w-48 text-[var(--inv-accent)]"
+      >
+        <line x1="10" y1="13" x2="78" y2="13" stroke="currentColor" strokeOpacity="0.48" />
+        <line x1="142" y1="13" x2="210" y2="13" stroke="currentColor" strokeOpacity="0.48" />
+        {/* Ornamen berlian patra Bali bertingkat */}
+        <path
+          d="M92 13L101 6L110 2L119 6L128 13L119 20L110 24L101 20L92 13Z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          fill="currentColor"
+          fillOpacity="0.16"
+        />
+        <path
+          d="M102 13L110 7L118 13L110 19L102 13Z"
+          stroke="currentColor"
+          strokeWidth="0.9"
+          fill="currentColor"
+          fillOpacity="0.22"
+        />
+        <circle cx="84" cy="13" r="1.8" fill="currentColor" />
+        <circle cx="136" cy="13" r="1.8" fill="currentColor" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'pendopo-cahaya-cinematic') {
+    return (
+      <svg
+        viewBox="0 0 220 26"
+        fill="none"
+        aria-hidden="true"
+        className="mx-auto my-3 h-6 w-48 text-[var(--inv-accent)]"
+      >
+        <line x1="8" y1="13" x2="84" y2="13" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.48" />
+        <line x1="136" y1="13" x2="212" y2="13" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.48" />
+        <path
+          d="M110 2 L117 10 L122 18 L110 23 L98 18 L103 10 Z"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          fill="currentColor"
+          fillOpacity="0.18"
+        />
+        <circle cx="91" cy="13" r="1.6" fill="currentColor" fillOpacity="0.8" />
+        <circle cx="129" cy="13" r="1.6" fill="currentColor" fillOpacity="0.8" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'editorial-monokrom') {
+    return (
+      <svg
+        viewBox="0 0 200 18"
+        fill="none"
+        aria-hidden="true"
+        className="mx-auto my-3 h-4 w-44 text-[var(--inv-accent)]"
+      >
+        <line x1="6" y1="9" x2="88" y2="9" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.45" />
+        <rect x="96.5" y="5.5" width="7" height="7" stroke="currentColor" strokeWidth="1" />
+        <line x1="112" y1="9" x2="194" y2="9" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.45" />
       </svg>
     );
   }
@@ -575,6 +784,85 @@ function ThemeBackgroundPatternSvg({ theme }: { theme: ThemeManifest }) {
     );
   }
 
+  if (theme.patternType === 'mega-mendung') {
+    return (
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full text-[var(--inv-accent)] opacity-[0.065]"
+      >
+        <defs>
+          <pattern id={patternId} width="72" height="44" patternUnits="userSpaceOnUse">
+            <path
+              d="M4 28C10 20 20 20 26 24C32 14 44 14 50 22C56 18 64 20 68 28C60 32 14 32 4 28Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.95"
+            />
+            <path
+              d="M14 28C20 23 30 23 36 26C42 20 52 21 58 28"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.7"
+              strokeOpacity="0.7"
+            />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+      </svg>
+    );
+  }
+
+  if (theme.patternType === 'patra-bali') {
+    return (
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full text-[var(--inv-accent)] opacity-[0.075]"
+      >
+        <defs>
+          <pattern id={patternId} width="52" height="52" patternUnits="userSpaceOnUse">
+            <path
+              d="M26 4L48 26L26 48L4 26Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.9"
+            />
+            <path
+              d="M26 12L34 18L40 26L34 34L26 40L18 34L12 26L18 18Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.75"
+            />
+            <circle cx="26" cy="26" r="2.2" fill="currentColor" />
+            <circle cx="4" cy="4" r="1.2" fill="currentColor" />
+            <circle cx="48" cy="48" r="1.2" fill="currentColor" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+      </svg>
+    );
+  }
+
+  if (theme.patternType === 'editorial-grid') {
+    return (
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full text-[var(--inv-accent)] opacity-[0.05]"
+      >
+        <defs>
+          <pattern id={patternId} width="48" height="48" patternUnits="userSpaceOnUse">
+            <path
+              d="M48 0H0V48"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.65"
+            />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+      </svg>
+    );
+  }
+
   return (
     <svg
       aria-hidden="true"
@@ -758,6 +1046,20 @@ export function ThemeArchPhoto({
           clipPath:
             'polygon(0% 18%, 22% 8%, 50% 0%, 78% 8%, 100% 18%, 95% 100%, 5% 100%)',
         }
+      : theme.archShape === 'siger-arch'
+      ? {
+          clipPath:
+            'polygon(50% 0%, 62% 11%, 78% 12%, 94% 28%, 100% 48%, 100% 100%, 0% 100%, 0% 48%, 6% 28%, 22% 12%, 38% 11%)',
+        }
+      : theme.archShape === 'candi-bentar'
+      ? {
+          clipPath:
+            'polygon(50% 0%, 64% 10%, 74% 10%, 84% 22%, 92% 22%, 100% 36%, 100% 100%, 0% 100%, 0% 36%, 8% 22%, 16% 22%, 26% 10%, 36% 10%)',
+        }
+      : theme.archShape === 'editorial-frame'
+      ? {
+          borderRadius: '4px',
+        }
       : theme.archShape === 'royal-arch'
       ? {
           borderRadius: '110px 110px 14px 14px',
@@ -773,13 +1075,19 @@ export function ThemeArchPhoto({
   const isPolygonArch =
     theme.archShape === 'gunungan-arch' ||
     theme.archShape === 'islamic-dome' ||
-    theme.archShape === 'gonjong-arch';
+    theme.archShape === 'gonjong-arch' ||
+    theme.archShape === 'siger-arch' ||
+    theme.archShape === 'candi-bentar';
 
   const polygonPoints =
     theme.archShape === 'gunungan-arch'
       ? '50,1.5 73.5,12 90,28.5 98.5,48 98.5,98.5 1.5,98.5 1.5,48 10,28.5 26.5,12'
       : theme.archShape === 'islamic-dome'
       ? '50,1.5 65.5,11 81.5,24.5 93,42 98.5,56 98.5,98.5 1.5,98.5 1.5,56 7,42 18.5,24.5 34.5,11'
+      : theme.archShape === 'siger-arch'
+      ? '50,1.5 62,12 77.5,13 93,28.5 98.5,48 98.5,98.5 1.5,98.5 1.5,48 7,28.5 22.5,13 38,12'
+      : theme.archShape === 'candi-bentar'
+      ? '50,1.5 63.5,11 73.5,11 83.5,23 91.5,23 98.5,36.5 98.5,98.5 1.5,98.5 1.5,36.5 8.5,23 16.5,23 26.5,11 36.5,11'
       : '2,18.5 22,9 50,1.5 78,9 98,18.5 93.5,98.5 6.5,98.5';
 
   const photoElement = (
