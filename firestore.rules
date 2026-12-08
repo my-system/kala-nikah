@@ -174,6 +174,7 @@ service cloud.firestore {
       allow create: if isValidSlug(invitationId)
         && isVerifiedUser()
         && isValidInvitation(incoming(), invitationId)
+        && incoming().tier == 'trial'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidSlug(invitationId)
@@ -182,15 +183,16 @@ service cloud.firestore {
         && existing().ownerUid == request.auth.uid
         && incoming().ownerUid == existing().ownerUid
         && incoming().slug == existing().slug
+        && incoming().tier == existing().tier
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Save draft or settings update
-          incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'tier', 'data', 'updatedAt'])
+          // Action 1: Save draft or settings update (tier upgrades happen strictly server-side)
+          incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'data', 'updatedAt'])
           ||
-          // Action 2: Publish / republish invitation snapshot
+          // Action 2: Publish / republish invitation snapshot (tier upgrades happen strictly server-side)
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'tier', 'themeId', 'publishedVersion', 'publishedAt', 'data', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'themeId', 'publishedVersion', 'publishedAt', 'data', 'updatedAt'])
             && incoming().publishedVersion >= existing().publishedVersion
           )
         );
@@ -211,9 +213,18 @@ service cloud.firestore {
         allow create: if isValidSlug(invitationId)
           && isValidId(wishId)
           && isValidWish(incoming())
-          && incoming().hidden == false
-          && incoming().createdAt == request.time
-          && isInvitationPublished(invitationId);
+          && isInvitationPublished(invitationId)
+          && (
+            incoming().hidden == false
+            || (
+              incoming().hidden == true
+              && 'rsvp_wishes' in getInvitation(invitationId).data
+              && getInvitation(invitationId).data.rsvp_wishes is map
+              && 'moderationEnabled' in getInvitation(invitationId).data.rsvp_wishes
+              && getInvitation(invitationId).data.rsvp_wishes.moderationEnabled == true
+            )
+          )
+          && incoming().createdAt == request.time;
         allow update: if isValidSlug(invitationId)
           && isValidId(wishId)
           && isVerifiedUser()
@@ -267,8 +278,8 @@ service cloud.firestore {
           && isValidGuestRecord(incoming())
           && incoming().updatedAt == request.time
           && (
-            // Action 1: Update guest details, table/VIP tags, or WA sent flag
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'group', 'phone', 'sent', 'qrToken', 'tableLabel', 'isVip', 'updatedAt'])
+            // Action 1: Update guest details, table/VIP tags, WA sent flag, or full record sync
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'group', 'phone', 'sent', 'qrToken', 'checkedInAt', 'tableLabel', 'isVip', 'updatedAt'])
             ||
             // Action 2: Reception QR check-in timestamp toggle
             incoming().diff(existing()).affectedKeys().hasOnly(['checkedInAt', 'updatedAt'])

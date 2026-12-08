@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Image as ImageIcon, Instagram, MessageCircle, Sparkles, X } from 'lucide-react';
 import type { InvitationProject } from '../../types/invitation';
-import { THEME_MANIFESTS } from '../../data/themes';
+import { ASSET_IMAGES, THEME_MANIFESTS } from '../../data/themes';
 import { formatIndonesianDate } from '../../utils/validators';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface SaveTheDateModalProps {
   open: boolean;
@@ -141,6 +142,8 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
   const [subtitleText, setSubtitleText] = useState('Save The Date');
   const [rendering, setRendering] = useState(false);
 
+  useModalA11y(open, onClose);
+
   const data = project.draftJson;
   const manifest = THEME_MANIFESTS[data.themeId];
   const formattedDate = formatIndonesianDate(data.cover.eventDate);
@@ -224,7 +227,7 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
         el.crossOrigin = 'anonymous';
         el.onload = () => resolve(el);
         el.onerror = () => reject(new Error('Image load failed'));
-        el.src = data.cover.coverPhoto || '/assets/cover-japandi.jpg';
+        el.src = data.cover.coverPhoto || ASSET_IMAGES.coverJapandi;
       });
 
       ctx.save();
@@ -337,6 +340,9 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
       aria-modal="true"
       aria-label="Generator Poster Save-the-Date"
       data-testid="save-the-date-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#DFD7C8] bg-[#FAF8F3] shadow-2xl">
         {/* Header */}

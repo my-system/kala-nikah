@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Check, Loader2, Sparkles, X } from 'lucide-react';
 import type { InvitationData } from '../../types/invitation';
 import { formatIndonesianDate } from '../../utils/validators';
+import { getCurrentAuthIdToken } from '../../utils/cloudSync';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 export type AiTarget = 'greeting_quote' | 'love_story' | 'whatsapp_copy';
 
@@ -43,6 +45,8 @@ export const AiConciergeModal: React.FC<AiConciergeModalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useModalA11y(open, onClose);
+
   React.useEffect(() => {
     if (open) {
       setTarget(initialTarget);
@@ -58,9 +62,14 @@ export const AiConciergeModal: React.FC<AiConciergeModalProps> = ({
     setErrorMsg(null);
     setNotice(null);
     try {
+      const idToken = await getCurrentAuthIdToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`;
+      }
       const response = await fetch('/api/ai-concierge', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           culture,
           target,
@@ -107,6 +116,9 @@ export const AiConciergeModal: React.FC<AiConciergeModalProps> = ({
       aria-modal="true"
       aria-labelledby="ai-concierge-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-neutral-200 bg-white shadow-xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4">

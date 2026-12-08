@@ -17,6 +17,8 @@ import {
   matchThemeLocallyFromColors,
   type ThemeMatchRecommendation,
 } from '../../utils/colorMatcher';
+import { getCurrentAuthIdToken } from '../../utils/cloudSync';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import coverJapandiImg from '../../assets/images/wedding_cover_japandi_1796117123138.jpg';
 import coverKeratonImg from '../../assets/images/wedding_cover_keraton_1796117122754.jpg';
 import coverFloralImg from '../../assets/images/wedding_cover_floral_1796140937055.jpg';
@@ -58,6 +60,8 @@ export const AiThemeMatcherModal: React.FC<AiThemeMatcherModalProps> = ({
   const [result, setResult] = useState<MatcherResultState | null>(null);
   const [selectedThemeId, setSelectedThemeId] = useState<ThemeId | null>(null);
 
+  useModalA11y(open, onClose);
+
   if (!open) return null;
 
   const processFile = async (file: File) => {
@@ -78,9 +82,14 @@ export const AiThemeMatcherModal: React.FC<AiThemeMatcherModalProps> = ({
       let sourceLabel = 'Analisis AI Visual + Harmoni Warna';
 
       try {
+        const idToken = await getCurrentAuthIdToken();
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (idToken) {
+          headers.Authorization = `Bearer ${idToken}`;
+        }
         const resp = await fetch('/api/ai-theme-matcher', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             imageBase64: resizedDataUrl,
             mimeType: 'image/jpeg',
@@ -193,6 +202,9 @@ export const AiThemeMatcherModal: React.FC<AiThemeMatcherModalProps> = ({
       aria-modal="true"
       aria-labelledby="ai-matcher-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-neutral-200 bg-white shadow-2xl sm:rounded-2xl">
         {/* Header */}

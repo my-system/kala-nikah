@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -87,15 +87,33 @@ import { buildPublicShareUrl } from '../../utils/cloudSync';
 import { buildCommitteeReportHtml, computeWeddingAnalytics } from '../../utils/analytics';
 import { InvitationRenderer } from '../renderer/InvitationRenderer';
 import { BlockEditorForm } from '../blocks/BlockEditorForm';
-import { AiConciergeModal, type AiTarget } from './AiConciergeModal';
-import { AiThemeMatcherModal } from './AiThemeMatcherModal';
-import { BillingQrisModal } from './BillingQrisModal';
-import { ReceptionScannerModal } from './ReceptionScannerModal';
-import { VipWelcomeScreen } from './VipWelcomeScreen';
-import { SaveTheDateModal } from './SaveTheDateModal';
-import { WaBroadcastQueueModal } from './WaBroadcastQueueModal';
-import { ProjectsDashboardModal } from './ProjectsDashboardModal';
+import type { AiTarget } from './AiConciergeModal';
 import { PWAInstallButton } from '../PWAInstallButton';
+
+const AiConciergeModal = lazy(() =>
+  import('./AiConciergeModal').then((m) => ({ default: m.AiConciergeModal }))
+);
+const AiThemeMatcherModal = lazy(() =>
+  import('./AiThemeMatcherModal').then((m) => ({ default: m.AiThemeMatcherModal }))
+);
+const BillingQrisModal = lazy(() =>
+  import('./BillingQrisModal').then((m) => ({ default: m.BillingQrisModal }))
+);
+const ReceptionScannerModal = lazy(() =>
+  import('./ReceptionScannerModal').then((m) => ({ default: m.ReceptionScannerModal }))
+);
+const VipWelcomeScreen = lazy(() =>
+  import('./VipWelcomeScreen').then((m) => ({ default: m.VipWelcomeScreen }))
+);
+const SaveTheDateModal = lazy(() =>
+  import('./SaveTheDateModal').then((m) => ({ default: m.SaveTheDateModal }))
+);
+const WaBroadcastQueueModal = lazy(() =>
+  import('./WaBroadcastQueueModal').then((m) => ({ default: m.WaBroadcastQueueModal }))
+);
+const ProjectsDashboardModal = lazy(() =>
+  import('./ProjectsDashboardModal').then((m) => ({ default: m.ProjectsDashboardModal }))
+);
 
 type EditorTab = 'konten' | 'tema' | 'tamu' | 'terbitkan';
 
@@ -490,7 +508,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     e.preventDefault();
     const raw = qrScanInput.trim();
     if (!raw) return;
-    const match = findGuestForCheckIn(guests, raw, project.slug);
+    const match = findGuestForCheckIn(guests, project.slug, raw);
     if (!match) {
       setQrScanFeedback({
         ok: false,
@@ -2606,6 +2624,9 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               : `Sunting ${activeBlockMeta?.label || 'Blok'}`
           }
           className="fixed inset-0 z-40 flex items-end bg-black/45 backdrop-blur-[1px] lg:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileSheetMode('none');
+          }}
         >
           <div className="flex h-[72dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl">
             <div
@@ -2656,107 +2677,139 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
       )}
 
       {/* Real AI Wedding Concierge Modal */}
-      <AiConciergeModal
-        open={aiOpen}
-        initialTarget={aiTarget}
-        data={currentDraft}
-        onClose={() => setAiOpen(false)}
-        onApply={handleApplyAiText}
-      />
+      {aiOpen && (
+        <Suspense fallback={null}>
+          <AiConciergeModal
+            open={aiOpen}
+            initialTarget={aiTarget}
+            data={currentDraft}
+            onClose={() => setAiOpen(false)}
+            onApply={handleApplyAiText}
+          />
+        </Suspense>
+      )}
 
       {/* AI Theme & Palette Matcher Modal */}
-      <AiThemeMatcherModal
-        open={matcherOpen}
-        onClose={() => setMatcherOpen(false)}
-        onApplyMatch={handleApplyAiThemeMatch}
-      />
+      {matcherOpen && (
+        <Suspense fallback={null}>
+          <AiThemeMatcherModal
+            open={matcherOpen}
+            onClose={() => setMatcherOpen(false)}
+            onApplyMatch={handleApplyAiThemeMatch}
+          />
+        </Suspense>
+      )}
 
       {/* Billing & QRIS Simulation Modal */}
-      <BillingQrisModal
-        open={billingOpen}
-        currentTier={project.tier}
-        voucherLead={voucherLead}
-        onClose={() => setBillingOpen(false)}
-        onPaymentSuccess={onUpgradeTier}
-      />
+      {billingOpen && (
+        <Suspense fallback={null}>
+          <BillingQrisModal
+            open={billingOpen}
+            currentTier={project.tier}
+            voucherLead={voucherLead}
+            onClose={() => setBillingOpen(false)}
+            onPaymentSuccess={onUpgradeTier}
+          />
+        </Suspense>
+      )}
 
       {/* Live Camera QR Reception Scanner Modal */}
-      <ReceptionScannerModal
-        open={scannerOpen}
-        slug={project.slug}
-        coupleLabel={coupleTitle}
-        guests={guests}
-        onCheckInGuest={(guestId, checkedInAt) => {
-          onUpdateGuests(
-            guests.map((g) => (g.id === guestId ? { ...g, checkedInAt } : g))
-          );
-        }}
-        onOpenVipScreen={(highlight) => {
-          setVipHighlightedGuest(highlight ?? null);
-          setScannerOpen(false);
-          setVipScreenOpen(true);
-        }}
-        onClose={() => setScannerOpen(false)}
-      />
+      {scannerOpen && (
+        <Suspense fallback={null}>
+          <ReceptionScannerModal
+            open={scannerOpen}
+            slug={project.slug}
+            coupleLabel={coupleTitle}
+            guests={guests}
+            onCheckInGuest={(guestId, checkedInAt) => {
+              onUpdateGuests(
+                guests.map((g) => (g.id === guestId ? { ...g, checkedInAt } : g))
+              );
+            }}
+            onOpenVipScreen={(highlight) => {
+              setVipHighlightedGuest(highlight ?? null);
+              setScannerOpen(false);
+              setVipScreenOpen(true);
+            }}
+            onClose={() => setScannerOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Fullscreen VIP Reception Welcome TV Screen */}
-      <VipWelcomeScreen
-        open={vipScreenOpen}
-        slug={project.slug}
-        groomName={currentDraft.cover.groomNickname}
-        brideName={currentDraft.cover.brideNickname}
-        eventDateLabel={formatIndonesianDate(currentDraft.cover.eventDate)}
-        venueLabel={currentDraft.cover.venueShort}
-        guests={guests}
-        highlightedGuest={vipHighlightedGuest}
-        onCheckInGuest={(guestId, checkedInAt) => {
-          onUpdateGuests(
-            guests.map((g) => (g.id === guestId ? { ...g, checkedInAt } : g))
-          );
-        }}
-        onClose={() => setVipScreenOpen(false)}
-      />
+      {vipScreenOpen && (
+        <Suspense fallback={null}>
+          <VipWelcomeScreen
+            open={vipScreenOpen}
+            slug={project.slug}
+            groomName={currentDraft.cover.groomNickname}
+            brideName={currentDraft.cover.brideNickname}
+            eventDateLabel={formatIndonesianDate(currentDraft.cover.eventDate)}
+            venueLabel={currentDraft.cover.venueShort}
+            guests={guests}
+            highlightedGuest={vipHighlightedGuest}
+            onCheckInGuest={(guestId, checkedInAt) => {
+              onUpdateGuests(
+                guests.map((g) => (g.id === guestId ? { ...g, checkedInAt } : g))
+              );
+            }}
+            onClose={() => setVipScreenOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Save-the-Date Story & WA Status Poster Generator Modal */}
-      <SaveTheDateModal
-        open={posterOpen}
-        project={{ ...project, draftJson: currentDraft }}
-        onClose={() => setPosterOpen(false)}
-      />
+      {posterOpen && (
+        <Suspense fallback={null}>
+          <SaveTheDateModal
+            open={posterOpen}
+            project={{ ...project, draftJson: currentDraft }}
+            onClose={() => setPosterOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* 1-Click WhatsApp Broadcast Queue Modal */}
-      <WaBroadcastQueueModal
-        open={waQueueOpen}
-        slug={project.slug}
-        template={currentDraft.whatsappTemplate}
-        guests={guests}
-        onMarkGuestSent={(guestId) => {
-          onUpdateGuests(
-            guests.map((g) => (g.id === guestId ? { ...g, sent: true } : g))
-          );
-        }}
-        onClose={() => setWaQueueOpen(false)}
-      />
+      {waQueueOpen && (
+        <Suspense fallback={null}>
+          <WaBroadcastQueueModal
+            open={waQueueOpen}
+            slug={project.slug}
+            template={currentDraft.whatsappTemplate}
+            guests={guests}
+            onMarkGuestSent={(guestId) => {
+              onUpdateGuests(
+                guests.map((g) => (g.id === guestId ? { ...g, sent: true } : g))
+              );
+            }}
+            onClose={() => setWaQueueOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Multi-Project Dashboard Modal */}
-      <ProjectsDashboardModal
-        open={projectsOpen}
-        activeProject={project}
-        projects={projects}
-        session={session}
-        onSelectProject={(nextProj) => {
-          flushPendingAutosave(false);
-          onSelectProject(nextProj);
-        }}
-        onCreateProject={(nextProj) => {
-          flushPendingAutosave(false);
-          onCreateProject(nextProj);
-        }}
-        onDuplicateProject={onDuplicateProject}
-        onDeleteProject={onDeleteProject}
-        onSyncFromCloud={onSyncProjectsFromCloud}
-        onClose={() => setProjectsOpen(false)}
-      />
+      {projectsOpen && (
+        <Suspense fallback={null}>
+          <ProjectsDashboardModal
+            open={projectsOpen}
+            activeProject={project}
+            projects={projects}
+            session={session}
+            onSelectProject={(nextProj) => {
+              flushPendingAutosave(false);
+              onSelectProject(nextProj);
+            }}
+            onCreateProject={(nextProj) => {
+              flushPendingAutosave(false);
+              onCreateProject(nextProj);
+            }}
+            onDuplicateProject={onDuplicateProject}
+            onDeleteProject={onDeleteProject}
+            onSyncFromCloud={onSyncProjectsFromCloud}
+            onClose={() => setProjectsOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

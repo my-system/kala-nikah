@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Cloud, Cpu, Languages, RotateCcw, UserRound } from 'lucide-react';
+import { ArrowLeft, Cpu, Languages, RotateCcw, UserRound } from 'lucide-react';
 import type {
   DomainMode,
   GiftConfirmation,
@@ -56,18 +56,27 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
   const matchedGuestInfo = useMemo(() => {
     const cleanName = guestNameInput.trim().toLowerCase();
     const matched = guests.find((g) => g.name.trim().toLowerCase() === cleanName);
+
+    // Prevent arbitrary VIP/table URL spoofing in public cloud mode
+    if (isCloudPublicMode) {
+      return {
+        tableLabel: matched?.tableLabel || undefined,
+        isVip: Boolean(matched?.isVip),
+      };
+    }
+
     let urlTable = '';
     let urlVip = false;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      urlTable = (params.get('table') || '').trim();
+      urlTable = (params.get('table') || '').trim().slice(0, 40);
       urlVip = params.get('vip') === '1';
     }
     return {
       tableLabel: matched?.tableLabel || urlTable || undefined,
       isVip: Boolean(matched?.isVip || urlVip),
     };
-  }, [guestNameInput, guests]);
+  }, [guestNameInput, guests, isCloudPublicMode]);
 
   const effectiveEcoMode = ecoOverride !== null ? ecoOverride : Boolean(baseData.ecoMode3d);
   const activeData = {
@@ -99,9 +108,65 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
     ? 'Efek 3D Royal Ballroom aktif'
     : 'Partikel & animasi penuh aktif';
 
+  // Clean distraction-free public view for real wedding guests (/u/:slug or ?invite=:slug)
+  if (isCloudPublicMode) {
+    return (
+      <div className="min-h-[100svh] w-full overflow-x-clip bg-[#0E1814] sm:bg-[radial-gradient(circle_at_top,#172E25_0%,#0B1612_100%)]">
+        {/* Discrete floating language & eco pills */}
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-40 mx-auto flex max-w-[430px] justify-end px-3">
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {showEcoToggle && (
+              <button
+                type="button"
+                data-testid="guest-eco-toggle"
+                aria-pressed={effectiveEcoMode}
+                onClick={() => setEcoOverride(!effectiveEcoMode)}
+                title={effectiveEcoMode ? 'Aktifkan Efek 2.5D Penuh' : 'Mode Hemat Perangkat'}
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2.5 text-[10px] font-semibold text-white/90 backdrop-blur-md transition hover:bg-black/65"
+              >
+                <Cpu className="h-3 w-3 text-[#E5C882]" aria-hidden="true" />
+                <span>{effectiveEcoMode ? '3D' : 'Hemat'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="guest-language-toggle"
+              onClick={() => setGuestLanguage((prev) => (prev === 'id' ? 'en' : 'id'))}
+              title="Ganti bahasa undangan (ID / EN)"
+              aria-label={`Bahasa undangan: ${guestLanguage.toUpperCase()}`}
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2.5 text-[10px] font-bold text-white/95 backdrop-blur-md transition hover:bg-black/65"
+            >
+              <Languages className="h-3 w-3 text-[#E5C882]" aria-hidden="true" />
+              <span>{guestLanguage.toUpperCase()}</span>
+            </button>
+          </div>
+        </div>
+
+        <main className="mx-auto min-h-[100svh] w-full max-w-[430px] shadow-2xl">
+          <InvitationRenderer
+            data={activeData}
+            mode="guest"
+            tier={project.tier}
+            domainMode="paid"
+            slug={project.slug}
+            language={guestLanguage}
+            replayIntroNonce={replayIntroNonce}
+            guestName={guestNameInput.trim() || 'Bapak/Ibu Tamu Undangan'}
+            guestTableLabel={matchedGuestInfo.tableLabel}
+            guestIsVip={matchedGuestInfo.isVip}
+            wishes={wishes}
+            onSubmitWish={onAddWish}
+            onSubmitGiftConfirmation={onSubmitGiftConfirmation}
+            onOpenVoucherModal={onOpenVoucherModal}
+          />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[100svh] w-full overflow-x-clip bg-neutral-200/70">
-      {/* Slim Single-Row Floating Top Demo Bar */}
+      {/* Slim Single-Row Floating Top Studio Simulator Bar */}
       <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-4">
           <button
@@ -197,14 +262,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
 
       {/* Mobile-Proportioned Guest Invitation Container */}
       <main className="mx-auto min-h-[calc(100svh-56px)] w-full max-w-[430px] shadow-xl">
-        {isCloudPublicMode && (
-          <div className="flex items-center justify-center gap-1.5 border-b border-emerald-200 bg-emerald-50 px-3 py-1.5 text-center text-[11px] font-medium text-emerald-900">
-            <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Tautan Undangan Cloud Aktif · RSVP tersimpan langsung</span>
-          </div>
-        )}
-
-        {isShowingUnpublishedDraft && !isCloudPublicMode && (
+        {isShowingUnpublishedDraft && (
           <div className="border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] text-amber-900">
             Pratinjau Draf · Terbitkan di Studio agar tayang ke tamu
           </div>

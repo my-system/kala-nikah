@@ -13,6 +13,7 @@ import {
 import type { GuestItem } from '../../types/invitation';
 import { buildPublicShareUrl } from '../../utils/cloudSync';
 import { buildWhatsAppMessage, buildWhatsAppShareUrl } from '../../utils/validators';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface WaBroadcastQueueModalProps {
   open: boolean;
@@ -33,6 +34,8 @@ export const WaBroadcastQueueModal: React.FC<WaBroadcastQueueModalProps> = ({
 }) => {
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useModalA11y(open, onClose);
 
   const pendingGuests = useMemo(() => {
     const unsent = guests.filter((g) => !g.sent && !skippedIds.includes(g.id));
@@ -87,6 +90,9 @@ export const WaBroadcastQueueModal: React.FC<WaBroadcastQueueModalProps> = ({
       aria-modal="true"
       aria-label="Antrean Siaran WhatsApp 1-Klik"
       data-testid="wa-broadcast-queue-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="relative flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-[#DFD7C8] bg-[#FAF8F3] shadow-2xl">
         {/* Header */}

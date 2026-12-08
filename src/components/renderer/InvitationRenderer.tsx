@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Calendar,
@@ -51,6 +51,8 @@ import {
   isHoneypotTriggered,
   isLiveStreamingUrl,
   sanitizeWishMessage,
+  validateMapsUrl,
+  validateVideoUrl,
 } from '../../utils/validators';
 import { weddingAudio } from '../../utils/audioEngine';
 import { sanitizeGiftConfirmationInput } from '../../utils/qrCheckIn';
@@ -101,7 +103,44 @@ import {
 import { SectionStaggerContainer, StaggerItem } from './SectionStaggerContainer';
 import type { StaggerProp } from '../../utils/staggerChoreography';
 import { GuestBottomDock } from './GuestBottomDock';
-import { GuestQrPassModal } from './GuestQrPassModal';
+
+const GuestQrPassModal = lazy(() =>
+  import('./GuestQrPassModal').then((m) => ({ default: m.GuestQrPassModal }))
+);
+
+function getSafeMapsHref(rawUrl: string): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  const check = validateMapsUrl(rawUrl);
+  return check.valid ? check.normalizedUrl || rawUrl.trim() : null;
+}
+
+function getSafeVideoHref(rawUrl: string): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  const check = validateVideoUrl(rawUrl);
+  return check.valid ? check.normalizedUrl || rawUrl.trim() : null;
+}
+
+function extractYoutubeVideoId(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : null;
+    }
+    if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+      const vParam = parsed.searchParams.get('v');
+      if (vParam && /^[a-zA-Z0-9_-]{6,20}$/.test(vParam)) return vParam;
+      const segs = parsed.pathname.split('/').filter(Boolean);
+      if ((segs[0] === 'shorts' || segs[0] === 'live' || segs[0] === 'embed') && segs[1]) {
+        return /^[a-zA-Z0-9_-]{6,20}$/.test(segs[1]) ? segs[1] : null;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export interface InvitationRendererProps {
   data: InvitationData;
@@ -241,10 +280,17 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const [rsvpSessionChoice, setRsvpSessionChoice] = useState<RsvpSessionChoice>('keduanya');
   const [rsvpMessage, setRsvpMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
+  const [wishesLimit, setWishesLimit] = useState(8);
+  const [ytEmbedActive, setYtEmbedActive] = useState(false);
   const [rsvpFeedback, setRsvpFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    setWishesLimit(8);
+    setYtEmbedActive(false);
+  }, [slug]);
 
   useEffect(() => {
     setGateOpened(!isGuestMode);
@@ -1649,22 +1695,26 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         scrollContainerRef={scrollContainerRef}
                         className="mt-4 space-y-2"
                       >
-                        {session.mapsUrl && (
-                          <motion.a
-                            whileTap={{ scale: 0.97 }}
-                            href={session.mapsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => {
-                              if (isEditorMode) e.preventDefault();
-                            }}
-                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#7A1A22] px-4 py-2 text-xs font-semibold text-[#FFF9F2] shadow-sm hover:bg-[#64141B] transition-colors whitespace-nowrap"
-                          >
-                            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>Buka Google Maps</span>
-                            <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
-                          </motion.a>
-                        )}
+                        {(() => {
+                          const safeMapsHref = getSafeMapsHref(session.mapsUrl);
+                          if (!safeMapsHref) return null;
+                          return (
+                            <motion.a
+                              whileTap={{ scale: 0.97 }}
+                              href={safeMapsHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => {
+                                if (isEditorMode) e.preventDefault();
+                              }}
+                              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#7A1A22] px-4 py-2 text-xs font-semibold text-[#FFF9F2] shadow-sm hover:bg-[#64141B] transition-colors whitespace-nowrap"
+                            >
+                              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>Buka Google Maps</span>
+                              <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+                            </motion.a>
+                          );
+                        })()}
                         <div className="grid grid-cols-2 gap-2">
                           <a
                             href={googleCalUrl}
@@ -1837,26 +1887,30 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                       scrollContainerRef={scrollContainerRef}
                       className="mt-4 space-y-2"
                     >
-                      {session.mapsUrl && (
-                        <motion.a
-                          whileTap={{ scale: 0.97 }}
-                          href={session.mapsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => {
-                            if (isEditorMode) e.preventDefault();
-                          }}
-                          className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium transition-opacity hover:opacity-90 whitespace-nowrap ${
-                            isEditorialCinema
-                              ? 'rounded-sm bg-[var(--inv-paper-ink)] text-[var(--inv-paper-surface)]'
-                              : 'rounded-xl bg-[var(--inv-accent)] text-[var(--inv-accent-contrast)]'
-                          }`}
-                        >
-                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>Buka Google Maps</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
-                        </motion.a>
-                      )}
+                      {(() => {
+                        const safeMapsHref = getSafeMapsHref(session.mapsUrl);
+                        if (!safeMapsHref) return null;
+                        return (
+                          <motion.a
+                            whileTap={{ scale: 0.97 }}
+                            href={safeMapsHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              if (isEditorMode) e.preventDefault();
+                            }}
+                            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium transition-opacity hover:opacity-90 whitespace-nowrap ${
+                              isEditorialCinema
+                                ? 'rounded-sm bg-[var(--inv-paper-ink)] text-[var(--inv-paper-surface)]'
+                                : 'rounded-xl bg-[var(--inv-accent)] text-[var(--inv-accent-contrast)]'
+                            }`}
+                          >
+                            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Buka Google Maps</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+                          </motion.a>
+                        );
+                      })()}
                       <div className="grid grid-cols-2 gap-2">
                         <motion.a
                           whileTap={{ scale: 0.97 }}
@@ -2115,36 +2169,64 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 </SectionStaggerContainer>
               )}
 
-              {data.gallery.videoUrl && (
-                <DioramaObjectReveal
-                  enabled={enableDioramaObjects}
-                  variant="pop"
-                  delay={0.12}
-                  scrollContainerRef={scrollContainerRef}
-                >
-                  <a
-                    href={data.gallery.videoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => {
-                      if (isEditorMode) e.preventDefault();
-                    }}
-                    className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#7A1A22] px-4 py-2.5 text-xs font-semibold text-[#FFF9F2] shadow-sm hover:bg-[#64141B] transition-colors"
+              {(() => {
+                const safeVideoHref = getSafeVideoHref(data.gallery.videoUrl);
+                if (!safeVideoHref) return null;
+                const ytId = extractYoutubeVideoId(safeVideoHref);
+                return (
+                  <DioramaObjectReveal
+                    enabled={enableDioramaObjects}
+                    variant="pop"
+                    delay={0.12}
+                    scrollContainerRef={scrollContainerRef}
                   >
-                    {isLiveStream ? (
-                      <>
-                        <Radio className="h-3.5 w-3.5 text-[#E6C775]" aria-hidden="true" />
-                        <span>Gabung Live Streaming</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5 text-[#E6C775]" aria-hidden="true" />
-                        <span>Tonton Video Prewedding</span>
-                      </>
-                    )}
-                  </a>
-                </DioramaObjectReveal>
-              )}
+                    <div className="mt-4 space-y-2.5">
+                      {ytId && !isEditorMode && ytEmbedActive && (
+                        <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#D9BFA8] bg-black">
+                          <iframe
+                            src={`https://www.youtube-nocookie.com/embed/${ytId}?rel=0`}
+                            title="Video Prewedding / Live Streaming"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                            className="h-full w-full border-0"
+                          />
+                        </div>
+                      )}
+                      {ytId && !isEditorMode && !ytEmbedActive && (
+                        <button
+                          type="button"
+                          onClick={() => setYtEmbedActive(true)}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#7A1A22]/30 bg-[#F5EADA] px-4 py-2.5 text-xs font-semibold text-[#7A1A22] transition-colors hover:bg-[#EFE0CB]"
+                        >
+                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Putar Video di Halaman</span>
+                        </button>
+                      )}
+                      <a
+                        href={safeVideoHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          if (isEditorMode) e.preventDefault();
+                        }}
+                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#7A1A22] px-4 py-2.5 text-xs font-semibold text-[#FFF9F2] shadow-sm hover:bg-[#64141B] transition-colors"
+                      >
+                        {isLiveStream ? (
+                          <>
+                            <Radio className="h-3.5 w-3.5 text-[#E6C775]" aria-hidden="true" />
+                            <span>Gabung Live Streaming</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3.5 w-3.5 text-[#E6C775]" aria-hidden="true" />
+                            <span>Tonton Video Prewedding</span>
+                          </>
+                        )}
+                      </a>
+                    </div>
+                  </DioramaObjectReveal>
+                );
+              })()}
             </div>
           );
         }
@@ -2279,37 +2361,65 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               </SectionStaggerContainer>
             )}
 
-            {data.gallery.videoUrl && (
-              <ThemeObjectReveal
-                themeId={data.themeId}
-                role="cta"
-                index={1}
-                enabled={enableThemeScrollMotion}
-                scrollContainerRef={scrollContainerRef}
-              >
-                <a
-                  href={data.gallery.videoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => {
-                    if (isEditorMode) e.preventDefault();
-                  }}
-                  className="mt-3 flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-xs font-medium text-[var(--inv-ink)] hover:opacity-90"
+            {(() => {
+              const safeVideoHref = getSafeVideoHref(data.gallery.videoUrl);
+              if (!safeVideoHref) return null;
+              const ytId = extractYoutubeVideoId(safeVideoHref);
+              return (
+                <ThemeObjectReveal
+                  themeId={data.themeId}
+                  role="cta"
+                  index={1}
+                  enabled={enableThemeScrollMotion}
+                  scrollContainerRef={scrollContainerRef}
                 >
-                  {isLiveStream ? (
-                    <>
-                      <Radio className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                      <span>Gabung Live Streaming</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                      <span>Tonton Video Prewedding</span>
-                    </>
-                  )}
-                </a>
-              </ThemeObjectReveal>
-            )}
+                  <div className="mt-3 space-y-2.5">
+                    {ytId && !isEditorMode && ytEmbedActive && (
+                      <div className="aspect-video w-full overflow-hidden rounded-xl border border-[var(--inv-border)] bg-black">
+                        <iframe
+                          src={`https://www.youtube-nocookie.com/embed/${ytId}?rel=0`}
+                          title="Video Prewedding / Live Streaming"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="h-full w-full border-0"
+                        />
+                      </div>
+                    )}
+                    {ytId && !isEditorMode && !ytEmbedActive && (
+                      <button
+                        type="button"
+                        onClick={() => setYtEmbedActive(true)}
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-xs font-semibold text-[var(--inv-ink)] hover:border-[var(--inv-accent)]"
+                      >
+                        <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                        <span>Putar Video di Halaman</span>
+                      </button>
+                    )}
+                    <a
+                      href={safeVideoHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        if (isEditorMode) e.preventDefault();
+                      }}
+                      className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 py-2.5 text-xs font-medium text-[var(--inv-ink)] hover:opacity-90"
+                    >
+                      {isLiveStream ? (
+                        <>
+                          <Radio className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                          <span>Gabung Live Streaming</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                          <span>Tonton Video Prewedding</span>
+                        </>
+                      )}
+                    </a>
+                  </div>
+                </ThemeObjectReveal>
+              );
+            })()}
           </div>
         );
       }
@@ -2438,7 +2548,121 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           </div>
         );
 
-      case 'digital_envelope':
+      case 'digital_envelope': {
+        const renderGiftConfirmCard = () => (
+          <div
+            data-gift-confirm="true"
+            className="inv-editorial-card mt-4 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4 text-left"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-[var(--inv-ink)]">
+                  Konfirmasi Tanda Kasih
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
+                  Beri tahu mempelai setelah mengirim hadiah atau transfer.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGiftFormOpen((prev) => !prev)}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs font-semibold text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+              >
+                <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                <span>{giftFormOpen ? 'Tutup' : 'Konfirmasi'}</span>
+              </button>
+            </div>
+
+            {giftFormOpen && (
+              <form onSubmit={handleGiftConfirmSubmit} className="mt-4 space-y-3 border-t border-[var(--inv-border)] pt-4">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                    Nama Pengirim
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={giftSender}
+                    onChange={(e) => setGiftSender(e.target.value)}
+                    placeholder="Contoh: Raka Pratama"
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                      Tujuan / Metode
+                    </label>
+                    <select
+                      value={giftMethod}
+                      onChange={(e) => setGiftMethod(e.target.value)}
+                      className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                    >
+                      {data.digital_envelope.accounts.map((acc) => (
+                        <option key={acc.id} value={acc.provider}>
+                          {acc.provider} · {acc.accountHolder.split(' ')[0]}
+                        </option>
+                      ))}
+                      <option value="Kado Fisik">Kirim Kado Fisik</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                      Nominal / Jenis Kado
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={giftAmount}
+                      onChange={(e) => setGiftAmount(e.target.value)}
+                      placeholder="Opsional (mis. Rp 500rb)"
+                      className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                    Catatan / Ucapan Singkat
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={240}
+                    value={giftMessage}
+                    onChange={(e) => setGiftMessage(e.target.value)}
+                    placeholder="Doa terbaik untuk mempelai..."
+                    className="w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 py-2 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                  />
+                </div>
+
+                {giftFeedback && (
+                  <p
+                    role="status"
+                    className={`rounded-xl border px-3 py-2 text-[11px] font-medium ${
+                      giftFeedback.type === 'success'
+                        ? 'border-[var(--inv-accent)]/45 bg-[var(--inv-canvas)] text-[var(--inv-ink)]'
+                        : 'border-rose-400/50 bg-rose-950/90 text-rose-100'
+                    }`}
+                  >
+                    {giftFeedback.text}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--inv-accent)] px-4 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Kirim Konfirmasi Hadiah</span>
+                </button>
+              </form>
+            )}
+          </div>
+        );
+
         if (isMinangDiorama) {
           return (
             <MinangParallaxArchWindow
@@ -2455,7 +2679,18 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 variant="arch"
                 scrollContainerRef={scrollContainerRef}
               >
-                <div className="rounded-t-[136px] rounded-b-2xl border-2 border-[#C89B46]/50 bg-[#FFFBF4] px-5 pt-9 pb-7 text-center text-[#4A141A] shadow-[0_18px_36px_-18px_rgba(32,6,10,0.68)]">
+                <div
+                  className="rounded-t-[136px] rounded-b-2xl border-2 border-[#C89B46]/50 bg-[#FFFBF4] px-5 pt-9 pb-7 text-center text-[#4A141A] shadow-[0_18px_36px_-18px_rgba(32,6,10,0.68)]"
+                  style={{
+                    ['--inv-canvas' as string]: '#F5EADA',
+                    ['--inv-surface' as string]: '#FFFBF4',
+                    ['--inv-ink' as string]: '#4A141A',
+                    ['--inv-ink-muted' as string]: '#764442',
+                    ['--inv-accent' as string]: '#7A1A22',
+                    ['--inv-accent-contrast' as string]: '#FFF9F2',
+                    ['--inv-border' as string]: '#D9BFA8',
+                  }}
+                >
                   <DioramaObjectReveal
                     enabled={enableDioramaObjects}
                     variant="crest"
@@ -2545,6 +2780,8 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         </div>
                       </DioramaObjectReveal>
                     )}
+
+                    {renderGiftConfirmCard()}
                   </div>
                 </div>
               </DioramaObjectReveal>
@@ -2716,119 +2953,10 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             </SectionStaggerContainer>
 
             {/* Konfirmasi Kirim Hadiah / Gift Confirm Form */}
-            <div
-              data-gift-confirm="true"
-              className="inv-editorial-card mt-4 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--inv-ink)]">
-                    Konfirmasi Tanda Kasih
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
-                    Beri tahu mempelai setelah mengirim hadiah atau transfer.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGiftFormOpen((prev) => !prev)}
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs font-semibold text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
-                >
-                  <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                  <span>{giftFormOpen ? 'Tutup' : 'Konfirmasi'}</span>
-                </button>
-              </div>
-
-              {giftFormOpen && (
-                <form onSubmit={handleGiftConfirmSubmit} className="mt-4 space-y-3 border-t border-[var(--inv-border)] pt-4">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
-                      Nama Pengirim
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={80}
-                      value={giftSender}
-                      onChange={(e) => setGiftSender(e.target.value)}
-                      placeholder="Contoh: Raka Pratama"
-                      className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
-                        Tujuan / Metode
-                      </label>
-                      <select
-                        value={giftMethod}
-                        onChange={(e) => setGiftMethod(e.target.value)}
-                        className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
-                      >
-                        {data.digital_envelope.accounts.map((acc) => (
-                          <option key={acc.id} value={acc.provider}>
-                            {acc.provider} · {acc.accountHolder.split(' ')[0]}
-                          </option>
-                        ))}
-                        <option value="Kado Fisik">Kirim Kado Fisik</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
-                        Nominal / Jenis Kado
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={40}
-                        value={giftAmount}
-                        onChange={(e) => setGiftAmount(e.target.value)}
-                        placeholder="Opsional (mis. Rp 500rb)"
-                        className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
-                      Catatan / Ucapan Singkat
-                    </label>
-                    <textarea
-                      rows={2}
-                      maxLength={240}
-                      value={giftMessage}
-                      onChange={(e) => setGiftMessage(e.target.value)}
-                      placeholder="Doa terbaik untuk mempelai..."
-                      className="w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 py-2 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
-                    />
-                  </div>
-
-                  {giftFeedback && (
-                    <p
-                      role="status"
-                      className={`rounded-xl border px-3 py-2 text-[11px] font-medium ${
-                        giftFeedback.type === 'success'
-                          ? 'border-[var(--inv-accent)]/45 bg-[var(--inv-canvas)] text-[var(--inv-ink)]'
-                          : 'border-rose-400/50 bg-rose-950/90 text-rose-100'
-                      }`}
-                    >
-                      {giftFeedback.text}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--inv-accent)] px-4 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
-                  >
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Kirim Konfirmasi Hadiah</span>
-                  </button>
-                </form>
-              )}
-            </div>
+            {renderGiftConfirmCard()}
           </div>
         );
+      }
 
       case 'rsvp_wishes': {
         const rsvpInner = (
@@ -3182,11 +3310,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 scrollContainerRef={scrollContainerRef}
                 className="space-y-2.5"
               >
-                {visibleWishes.slice(0, 8).map((wish, idx) => (
+                {visibleWishes.slice(0, wishesLimit).map((wish, idx) => (
                   <StaggerItem
                     key={wish.id}
                     index={idx}
-                    total={Math.min(visibleWishes.length, 8)}
+                    total={Math.min(visibleWishes.length, wishesLimit)}
                   >
                     <DioramaObjectReveal
                       enabled={isMinangDiorama && enableDioramaObjects}
@@ -3231,6 +3359,15 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   </StaggerItem>
                 ))}
               </SectionStaggerContainer>
+              {visibleWishes.length > wishesLimit && (
+                <button
+                  type="button"
+                  onClick={() => setWishesLimit((n) => n + 10)}
+                  className="mt-2 inline-flex min-h-[42px] w-full items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-surface)] px-4 text-xs font-semibold text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+                >
+                  Muat Lebih Banyak Ucapan ({visibleWishes.length - wishesLimit} lagi)
+                </button>
+              )}
             </div>
           </div>
         );
@@ -3278,7 +3415,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     }
   };
 
-  const showViralCreditBadge = domainMode === 'trial' || tier === 'trial' || tier === 'basic';
+  const showViralCreditBadge = domainMode === 'trial' || tier === 'trial';
   const isGateOpenProfile = theme.motionProfile === 'gate-open';
   const gateExitDuration = isEcoMode ? 0.25 : 0.85;
   const calmExitDuration = isEcoMode ? 0.25 : 0.75;
@@ -3782,18 +3919,22 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
         )}
 
         {/* Scannable QR Code E-Ticket Modal */}
-        <GuestQrPassModal
-          open={qrPassOpen}
-          onClose={() => setQrPassOpen(false)}
-          slug={slug}
-          guestName={guestName}
-          coupleTitle={coupleTitle}
-          eventDate={data.cover.eventDate}
-          venueShort={data.cover.venueShort}
-          tableLabel={guestTableLabel}
-          isVip={guestIsVip}
-          language={activeLanguage}
-        />
+        {qrPassOpen && (
+          <Suspense fallback={null}>
+            <GuestQrPassModal
+              open={qrPassOpen}
+              onClose={() => setQrPassOpen(false)}
+              slug={slug}
+              guestName={guestName}
+              coupleTitle={coupleTitle}
+              eventDate={data.cover.eventDate}
+              venueShort={data.cover.venueShort}
+              tableLabel={guestTableLabel}
+              isVip={guestIsVip}
+              language={activeLanguage}
+            />
+          </Suspense>
+        )}
 
         {/* Full-Screen Gallery Lightbox with Swipe & Tap-to-Zoom (Guest Mode) */}
         <AnimatePresence>

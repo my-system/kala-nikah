@@ -15,7 +15,8 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { auth, db, googleProvider, handleFirestoreError, OperationType, storage } from '../firebase';
 import type {
   AttendanceStatus,
   GiftConfirmation,
@@ -24,8 +25,10 @@ import type {
   InvitationProject,
   RsvpSessionChoice,
   RsvpWish,
+  TierId,
   UserSession,
 } from '../types/invitation';
+import { ASSET_IMAGES, TIER_PHOTO_LIMITS } from '../data/themes';
 import { normalizeInvitationData } from './storage';
 import { generateGuestQrToken, GIFT_CONFIRM_LIMITS } from './qrCheckIn';
 import { compressDataUrlForCloud } from './imageResize';
@@ -52,44 +55,174 @@ function toIsoString(val: unknown): string {
   return new Date().toISOString();
 }
 
+function dataUrlToBlob(dataUrl: string): { blob: Blob; ext: string; mime: string } | null {
+  const match = /^data:([a-z0-9.+\/-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl.trim());
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const base64 = match[2];
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const rawSub = (mime.split('/')[1] || 'bin').replace(/[^a-z0-9]/g, '');
+    const ext = rawSub === 'jpeg' ? 'jpg' : rawSub === 'mpeg' ? 'mp3' : rawSub || 'bin';
+    return { blob: new Blob([bytes], { type: mime }), ext, mime };
+  } catch {
+    return null;
+  }
+}
+
+async function tryUploadMediaToStorage(
+  ownerUid: string,
+  slug: string,
+  slot: string,
+  dataUrl: string
+): Promise<string | null> {
+  const parsed = dataUrlToBlob(dataUrl);
+  if (!parsed) return null;
+
+  const objectRef = storageRef(storage, `invitations/${ownerUid}/${slug}/${slot}.${parsed.ext}`);
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    setTimeout(() => reject(new Error('Storage upload timeout')), 6000);
+  });
+
+  try {
+    await Promise.race([
+      uploadBytes(objectRef, parsed.blob, {
+        contentType: parsed.mime,
+        cacheControl: 'public, max-age=31536000',
+      }),
+      timeoutPromise,
+    ]);
+    return await Promise.race([getDownloadURL(objectRef), timeoutPromise]);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Smartly compresses user-uploaded data URL photos into compact cloud-safe JPEGs
- * (~45–65KB each) so real uploaded photos sync to Firestore and render on `?invite={slug}`
- * while keeping total document size safely well below Firestore's 1MB limit.
+ * Prepares invitation media for cloud sync: prefers Firebase Storage CDN URLs for
+ * uploaded photos & custom audio, and falls back gracefully to compact JPEG
+ * compression when Storage is unavailable so documents remain under Firestore's 1MB cap.
  */
-async function prepareInvitationDataForCloud(data: InvitationData): Promise<Record<string, unknown>> {
+async function prepareInvitationDataForCloud(
+  data: InvitationData,
+  ownerUid: string,
+  slug: string,
+  tier: TierId
+): Promise<{ cloudData: Record<string, unknown>; warnings: string[] }> {
   const clone = JSON.parse(JSON.stringify(data)) as InvitationData;
-  if (clone.customAudioDataUrl && clone.customAudioDataUrl.length > 140_000) {
-    clone.customAudioDataUrl = null;
+  const warnings: string[] = [];
+
+  if (clone.customAudioDataUrl && clone.customAudioDataUrl.startsWith('data:')) {
+    const uploadedAudioUrl = await tryUploadMediaToStorage(
+      ownerUid,
+      slug,
+      'custom-audio',
+      clone.customAudioDataUrl
+    );
+    if (uploadedAudioUrl) {
+      clone.customAudioDataUrl = uploadedAudioUrl;
+    } else if (clone.customAudioDataUrl.length > 140_000) {
+      clone.customAudioDataUrl = null;
+      warnings.push(
+        'Audio kustom terlalu besar untuk disimpan langsung ke dokumen cloud; tetap aktif secara lokal di perangkat ini.'
+      );
+    }
   }
 
   if (clone.cover.coverPhoto.startsWith('data:image/')) {
-    const compressed = await compressDataUrlForCloud(clone.cover.coverPhoto, 640, 68_000);
-    clone.cover.coverPhoto = compressed.length <= 95_000 ? compressed : '/assets/cover-japandi.jpg';
+    const uploadedCover = await tryUploadMediaToStorage(
+      ownerUid,
+      slug,
+      'cover-photo',
+      clone.cover.coverPhoto
+    );
+    if (uploadedCover) {
+      clone.cover.coverPhoto = uploadedCover;
+    } else {
+      const compressed = await compressDataUrlForCloud(clone.cover.coverPhoto, 640, 68_000);
+      clone.cover.coverPhoto =
+        compressed.length <= 95_000 ? compressed : ASSET_IMAGES.coverJapandi;
+    }
   }
+
   if (clone.couple_profile.groomPhoto.startsWith('data:image/')) {
-    const compressed = await compressDataUrlForCloud(clone.couple_profile.groomPhoto, 560, 58_000);
-    clone.couple_profile.groomPhoto =
-      compressed.length <= 85_000 ? compressed : '/assets/portrait-groom.jpg';
+    const uploadedGroom = await tryUploadMediaToStorage(
+      ownerUid,
+      slug,
+      'groom-photo',
+      clone.couple_profile.groomPhoto
+    );
+    if (uploadedGroom) {
+      clone.couple_profile.groomPhoto = uploadedGroom;
+    } else {
+      const compressed = await compressDataUrlForCloud(clone.couple_profile.groomPhoto, 560, 58_000);
+      clone.couple_profile.groomPhoto =
+        compressed.length <= 85_000 ? compressed : ASSET_IMAGES.portraitGroom;
+    }
   }
+
   if (clone.couple_profile.bridePhoto.startsWith('data:image/')) {
-    const compressed = await compressDataUrlForCloud(clone.couple_profile.bridePhoto, 560, 58_000);
-    clone.couple_profile.bridePhoto =
-      compressed.length <= 85_000 ? compressed : '/assets/portrait-bride.jpg';
+    const uploadedBride = await tryUploadMediaToStorage(
+      ownerUid,
+      slug,
+      'bride-photo',
+      clone.couple_profile.bridePhoto
+    );
+    if (uploadedBride) {
+      clone.couple_profile.bridePhoto = uploadedBride;
+    } else {
+      const compressed = await compressDataUrlForCloud(clone.couple_profile.bridePhoto, 560, 58_000);
+      clone.couple_profile.bridePhoto =
+        compressed.length <= 85_000 ? compressed : ASSET_IMAGES.portraitBride;
+    }
+  }
+
+  const maxPhotos = TIER_PHOTO_LIMITS[tier] ?? 8;
+  const slicedPhotos = clone.gallery.photos.slice(0, maxPhotos);
+  if (clone.gallery.photos.length > maxPhotos) {
+    warnings.push(`Galeri disesuaikan dengan batas paket (${maxPhotos} foto).`);
   }
 
   const processedGallery = [];
-  for (const photo of clone.gallery.photos.slice(0, 8)) {
+  for (let i = 0; i < slicedPhotos.length; i += 1) {
+    const photo = slicedPhotos[i];
     let url = photo.url;
     if (url.startsWith('data:image/')) {
-      const compressed = await compressDataUrlForCloud(url, 520, 48_000);
-      url = compressed.length <= 68_000 ? compressed : '/assets/gallery-venue.jpg';
+      const uploadedGalleryUrl = await tryUploadMediaToStorage(
+        ownerUid,
+        slug,
+        `gallery-${i + 1}-${photo.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'img'}`,
+        url
+      );
+      if (uploadedGalleryUrl) {
+        url = uploadedGalleryUrl;
+      } else {
+        const compressed = await compressDataUrlForCloud(url, 520, 48_000);
+        url = compressed.length <= 68_000 ? compressed : ASSET_IMAGES.galleryVenue;
+      }
     }
     processedGallery.push({ ...photo, url });
   }
   clone.gallery.photos = processedGallery;
 
-  return clone as unknown as Record<string, unknown>;
+  return {
+    cloudData: clone as unknown as Record<string, unknown>,
+    warnings,
+  };
+}
+
+export async function getCurrentAuthIdToken(): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
 }
 
 export function buildUserSessionFromFirebaseUser(user: User): UserSession {
@@ -123,7 +256,6 @@ export async function signInWithGoogleCloud(): Promise<UserSession> {
   const user = cred.user;
   const session = buildUserSessionFromFirebaseUser(user);
 
-  // Sync user profile document in /users/{uid}
   if (user.emailVerified) {
     const userPath = `users/${user.uid}`;
     try {
@@ -164,7 +296,7 @@ export async function signOutFromCloud(): Promise<void> {
 export async function syncInvitationToCloud(
   project: InvitationProject,
   publish: boolean
-): Promise<{ slug: string; syncedAt: string }> {
+): Promise<{ slug: string; syncedAt: string; warnings: string[] }> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
     throw new Error('Silakan masuk dengan akun Google terlebih dahulu untuk sinkronisasi cloud.');
@@ -174,7 +306,12 @@ export async function syncInvitationToCloud(
   const path = `invitations/${slug}`;
   const ref = doc(db, 'invitations', slug);
   const sourceData = publish ? (project.publishedJson ?? project.draftJson) : project.draftJson;
-  const cloudData = await prepareInvitationDataForCloud(sourceData);
+  const { cloudData, warnings } = await prepareInvitationDataForCloud(
+    sourceData,
+    user.uid,
+    slug,
+    project.tier
+  );
 
   try {
     const existingSnap = await getDoc(ref);
@@ -183,7 +320,7 @@ export async function syncInvitationToCloud(
         slug,
         ownerUid: user.uid,
         status: publish ? 'published' : 'draft',
-        tier: project.tier,
+        tier: 'trial',
         themeId: sourceData.themeId,
         publishedVersion: publish ? Math.max(1, project.publishedVersion) : project.publishedVersion,
         data: cloudData,
@@ -202,7 +339,6 @@ export async function syncInvitationToCloud(
       if (publish) {
         await updateDoc(ref, {
           status: 'published',
-          tier: project.tier,
           themeId: sourceData.themeId,
           publishedVersion: Math.max(
             Number(existingSnap.data()?.publishedVersion || 0),
@@ -214,7 +350,6 @@ export async function syncInvitationToCloud(
         });
       } else {
         await updateDoc(ref, {
-          tier: project.tier,
           themeId: sourceData.themeId,
           data: cloudData,
           updatedAt: serverTimestamp(),
@@ -222,7 +357,7 @@ export async function syncInvitationToCloud(
       }
     }
 
-    return { slug, syncedAt: new Date().toISOString() };
+    return { slug, syncedAt: new Date().toISOString(), warnings };
   } catch (error) {
     if (error instanceof Error && error.message.includes('Slug "')) {
       throw error;
@@ -231,8 +366,20 @@ export async function syncInvitationToCloud(
   }
 }
 
+export async function deleteCloudInvitation(rawSlug: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const slug = sanitizeCloudSlug(rawSlug);
+  const path = `invitations/${slug}`;
+  try {
+    await deleteDoc(doc(db, 'invitations', slug));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 /**
- * Loads a published invitation by slug from Firestore for public guests (`?invite=slug`).
+ * Loads a published invitation by slug from Firestore for public guests (`/u/:slug` or `?invite=slug`).
  */
 export async function fetchPublicInvitationBySlug(
   rawSlug: string
@@ -361,6 +508,7 @@ export async function submitCloudWish(
     guestCount: number;
     sessionChoice?: RsvpSessionChoice;
     message: string;
+    hidden?: boolean;
   }
 ): Promise<string> {
   const slug = sanitizeCloudSlug(rawSlug);
@@ -373,7 +521,7 @@ export async function submitCloudWish(
       attendance: input.attendance,
       guestCount: Math.max(0, Math.min(10, Math.trunc(input.guestCount))),
       message: input.message.trim().slice(0, 320),
-      hidden: false,
+      hidden: Boolean(input.hidden),
       createdAt: serverTimestamp(),
     };
     if (
@@ -470,6 +618,47 @@ export function subscribeCloudGiftConfirmations(
 }
 
 /**
+ * Subscribes owner to live guest roster & QR check-in updates across devices.
+ */
+export function subscribeCloudGuests(
+  rawSlug: string,
+  onData: (items: GuestItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const slug = sanitizeCloudSlug(rawSlug);
+  const path = `invitations/${slug}/guests`;
+  const q = query(collection(db, 'invitations', slug, 'guests'), limit(500));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: GuestItem[] = snapshot.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          name: String(d.name || 'Tamu Undangan'),
+          group: String(d.group || 'Tamu'),
+          phone: String(d.phone || ''),
+          sent: Boolean(d.sent),
+          qrToken: typeof d.qrToken === 'string' ? d.qrToken : undefined,
+          checkedInAt: typeof d.checkedInAt === 'string' ? d.checkedInAt : null,
+          tableLabel: typeof d.tableLabel === 'string' ? d.tableLabel : undefined,
+          isVip: Boolean(d.isVip),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped as Error);
+      }
+    }
+  );
+}
+
+/**
  * Syncs a guest roster record (including QR check-in timestamp) to owner-only subcollection.
  */
 export async function syncCloudGuestRecord(rawSlug: string, guest: GuestItem): Promise<void> {
@@ -519,9 +708,9 @@ export function buildPublicShareUrl(
   const safeSlug = sanitizeCloudSlug(slug);
   const origin =
     typeof window !== 'undefined' && window.location.origin
-      ? `${window.location.origin}${window.location.pathname}`
-      : 'https://undangnikah.app/';
-  const params = new URLSearchParams({ invite: safeSlug });
+      ? window.location.origin.replace(/\/+$/, '')
+      : 'https://kalanikah.id';
+  const params = new URLSearchParams();
   if (guestName && guestName.trim()) {
     params.set('to', guestName.trim());
   }
@@ -531,5 +720,6 @@ export function buildPublicShareUrl(
   if (options?.isVip) {
     params.set('vip', '1');
   }
-  return `${origin}?${params.toString()}#/preview`;
+  const qs = params.toString();
+  return `${origin}/u/${safeSlug}${qs ? `?${qs}` : ''}`;
 }

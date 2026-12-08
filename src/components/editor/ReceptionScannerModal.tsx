@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { GuestItem } from '../../types/invitation';
 import { generateGuestQrToken, parseGuestCheckInInput } from '../../utils/qrCheckIn';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface ReceptionScannerModalProps {
   open: boolean;
@@ -83,6 +84,8 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
     message: string;
   } | null>(null);
 
+  useModalA11y(open, onClose);
+
   const stopCamera = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -110,8 +113,10 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
         const expectedToken = (g.qrToken || generateGuestQrToken(slug, g.name)).toUpperCase();
         if (parsed.token && expectedToken === parsed.token.toUpperCase()) return true;
         if (expectedToken === upperRaw) return true;
-        if (parsed.guestName && g.name.toLowerCase() === parsed.guestName.toLowerCase()) return true;
-        return g.name.toLowerCase().includes(lowerRaw);
+        if (parsed.guestName && g.name.trim().toLowerCase() === parsed.guestName.trim().toLowerCase()) {
+          return true;
+        }
+        return g.name.trim().toLowerCase() === lowerRaw;
       });
 
       if (!matched) {
@@ -145,32 +150,58 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
     [guests, onCheckInGuest, slug, soundEnabled]
   );
 
-  const startCamera = useCallback(async () => {
-    stopCamera();
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      setCameraState('error');
-      setCameraError(
-        'Kamera peramban tidak tersedia di perangkat ini. Gunakan pencarian manual atau simulasi QR di bawah.'
-      );
-      return;
-    }
-
-    setCameraState('starting');
-    setCameraError(null);
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-        },
-        audio: false,
+  const checkInExplicitGuest = useCallback(
+    (guest: GuestItem) => {
+      if (guest.checkedInAt) {
+        setScanResult({
+          status: 'already',
+          guest,
+          message: `${guest.name} sudah tercatat check-in sebelumnya.`,
+        });
+        return;
+      }
+      const checkedInAt = new Date().toISOString();
+      onCheckInGuest(guest.id, checkedInAt);
+      if (soundEnabled) {
+        playCheckInChime();
+      }
+      setScanResult({
+        status: 'success',
+        guest: { ...guest, checkedInAt },
+        message: `Check-in berhasil untuk ${guest.name}!`,
       });
+    },
+    [onCheckInGuest, soundEnabled]
+  );
+
+  const startCamera = useCallback(
+    async (modeOverride?: 'environment' | 'user') => {
+      const activeFacing = modeOverride ?? facingMode;
+      stopCamera();
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+      ) {
+        setCameraState('error');
+        setCameraError(
+          'Kamera peramban tidak tersedia di perangkat ini. Gunakan pencarian manual atau simulasi QR di bawah.'
+        );
+        return;
+      }
+
+      setCameraState('starting');
+      setCameraError(null);
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: activeFacing },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        });
 
       streamRef.current = stream;
       const video = videoRef.current;
@@ -239,6 +270,18 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
 
   const checkedInCount = guests.filter((g) => Boolean(g.checkedInAt)).length;
   const nextPendingGuest = guests.find((g) => !g.checkedInAt);
+  const manualSearchNeedle = manualInput.trim().toLowerCase();
+  const manualMatches = manualSearchNeedle
+    ? guests
+        .filter((g) => {
+          const token = (g.qrToken || generateGuestQrToken(slug, g.name)).toLowerCase();
+          return (
+            g.name.toLowerCase().includes(manualSearchNeedle) ||
+            token.includes(manualSearchNeedle)
+          );
+        })
+        .slice(0, 6)
+    : [];
 
   return (
     <div
@@ -247,6 +290,9 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
       aria-modal="true"
       aria-label="Kamera Scanner QR Resepsi"
       data-testid="reception-scanner-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#C8A252]/35 bg-[#FAF8F3] shadow-2xl">
         {/* Top Header */}
@@ -369,8 +415,9 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
-                      window.setTimeout(() => void startCamera(), 60);
+                      const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+                      setFacingMode(nextFacing);
+                      void startCamera(nextFacing);
                     }}
                     className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium hover:bg-white/20"
                   >
@@ -447,6 +494,11 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
             onSubmit={(e) => {
               e.preventDefault();
               if (!manualInput.trim()) return;
+              if (manualMatches.length === 1) {
+                checkInExplicitGuest(manualMatches[0]);
+                setManualInput('');
+                return;
+              }
               processScannedPayload(manualInput);
               setManualInput('');
             }}
@@ -482,6 +534,38 @@ export const ReceptionScannerModal: React.FC<ReceptionScannerModalProps> = ({
                 Check-in
               </button>
             </div>
+            {manualMatches.length > 0 && (
+              <div className="mt-2.5 divide-y divide-[#EFE9DC] rounded-xl border border-[#E5DEC9] bg-[#FAF8F3]">
+                {manualMatches.map((match) => (
+                  <div
+                    key={match.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#1F1C18]">{match.name}</p>
+                      <p className="truncate text-[11px] text-[#6E6558]">
+                        {match.group}
+                        {match.tableLabel ? ` · ${match.tableLabel}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        checkInExplicitGuest(match);
+                        setManualInput('');
+                      }}
+                      className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
+                        match.checkedInAt
+                          ? 'border border-emerald-300 bg-emerald-50 text-emerald-900'
+                          : 'bg-[#0C3227] text-[#FAF6EE] hover:bg-[#134637]'
+                      }`}
+                    >
+                      {match.checkedInAt ? 'Sudah Hadir' : 'Pilih & Check-in'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </form>
         </div>
       </div>

@@ -5,6 +5,7 @@ import type { InvitationLanguage } from '../../types/invitation';
 import { buildGuestCheckInPayload, generateGuestQrToken } from '../../utils/qrCheckIn';
 import { formatIndonesianDate } from '../../utils/validators';
 import { getGuestCopy } from '../../utils/i18n';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface GuestQrPassModalProps {
   open: boolean;
@@ -34,6 +35,8 @@ export const GuestQrPassModal: React.FC<GuestQrPassModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+
+  useModalA11y(open, onClose);
 
   const copy = getGuestCopy(language).qrPass;
   const token = useMemo(() => generateGuestQrToken(slug, guestName), [slug, guestName]);

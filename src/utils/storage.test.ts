@@ -5,6 +5,7 @@ import {
   STORAGE_KEYS,
   createBrowserStorageAdapter,
   loadDomainMode,
+  loadGiftConfirmations,
   loadGuests,
   loadProject,
   loadSession,
@@ -12,7 +13,10 @@ import {
   loadWishes,
   normalizeInvitationData,
   saveDomainMode,
+  saveGiftConfirmations,
+  saveGuests,
   saveSession,
+  saveWishes,
 } from './storage';
 
 test('createBrowserStorageAdapter falls back to in-memory Map when localStorage throws SecurityError', () => {
@@ -132,4 +136,103 @@ test('all load/save helpers operate through storageAdapter without crashing when
   assert.equal(loadSession(blockedAdapter)?.email, 'nadin@contoh.id');
   saveSession(null, blockedAdapter);
   assert.equal(loadSession(blockedAdapter), null);
+});
+
+test('normalizeInvitationData sanitizes dangerous media, mapsUrl, and videoUrl fields', () => {
+  const dirty = normalizeInvitationData({
+    themeId: 'minimalis-japandi',
+    customAudioDataUrl: 'javascript:alert(1)',
+    cover: {
+      coverPhoto: 'javascript:alert(1)',
+    },
+    couple_profile: {
+      groomPhoto: 'data:text/html,<script>alert(1)</script>',
+      bridePhoto: 'vbscript:msgbox(1)',
+    },
+    event_schedule: {
+      sessions: [
+        {
+          id: 'akad',
+          title: 'Akad',
+          date: '2026-12-19',
+          startTime: '08:00',
+          endTime: '10:00',
+          timezone: 'WIB',
+          venueName: 'Masjid',
+          address: 'Jakarta',
+          mapsUrl: 'https://evil.site/undangan.apk',
+        },
+        {
+          id: 'resepsi',
+          title: 'Resepsi',
+          date: '2026-12-19',
+          startTime: '11:00',
+          endTime: '14:00',
+          timezone: 'WIB',
+          venueName: 'Gedung',
+          address: 'Jakarta',
+          mapsUrl: 'https://maps.google.com/?q=Jakarta',
+        },
+      ],
+    },
+    gallery: {
+      photos: [{ id: 'g1', url: 'javascript:alert(1)', caption: 'Test' }],
+      videoUrl: 'https://bit.ly/fake-zoom-apk',
+    },
+  });
+
+  assert.equal(dirty.customAudioDataUrl, null);
+  assert.ok(!dirty.cover.coverPhoto.startsWith('javascript:'));
+  assert.ok(!dirty.couple_profile.groomPhoto.startsWith('data:text/html'));
+  assert.ok(!dirty.couple_profile.bridePhoto.startsWith('vbscript:'));
+  assert.equal(dirty.event_schedule.sessions[0].mapsUrl, '');
+  assert.equal(dirty.event_schedule.sessions[1].mapsUrl, 'https://maps.google.com/?q=Jakarta');
+  assert.ok(!dirty.gallery.photos[0].url.startsWith('javascript:'));
+  assert.equal(dirty.gallery.videoUrl, '');
+});
+
+test('project-scoped guest, wish, and gift storage prevents cross-project data leakage', () => {
+  const adapter = createBrowserStorageAdapter(() => null);
+
+  saveGuests(
+    [{ id: 'g1', name: 'Tamu Proyek A', group: 'VIP', phone: '628111', sent: true }],
+    adapter,
+    'proj-a'
+  );
+  saveWishes(
+    [
+      {
+        id: 'w1',
+        guestName: 'Budi A',
+        attendance: 'hadir',
+        guestCount: 2,
+        message: 'Selamat!',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        hidden: false,
+      },
+    ],
+    adapter,
+    'proj-a'
+  );
+  saveGiftConfirmations(
+    [
+      {
+        id: 'gc1',
+        senderName: 'Budi A',
+        bankOrMethod: 'BCA',
+        amount: 'Rp 500rb',
+        message: 'Hadiah',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+    adapter,
+    'proj-a'
+  );
+
+  assert.equal(loadGuests(adapter, 'proj-a').length, 1);
+  assert.equal(loadGuests(adapter, 'proj-b').length, 0);
+  assert.equal(loadWishes(adapter, 'proj-b').length, 0);
+  assert.equal(loadGiftConfirmations(adapter, 'proj-b').length, 0);
+  // Default project falls back to default seed data when unscoped
+  assert.ok(loadGuests(adapter, 'proj-kalanikah-1').length > 0);
 });

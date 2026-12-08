@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Check, Copy, Gift, Sparkles, X } from 'lucide-react';
 import type { ThemeId, VoucherLead } from '../types/invitation';
 import { THEME_MANIFESTS } from '../data/themes';
+import { useModalA11y } from '../hooks/useModalA11y';
 
 interface VoucherLeadModalProps {
   open: boolean;
@@ -24,6 +25,8 @@ export const VoucherLeadModal: React.FC<VoucherLeadModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [claimed, setClaimed] = useState<VoucherLead | null>(existingLead);
   const [copied, setCopied] = useState(false);
+
+  useModalA11y(open, onClose);
 
   if (!open) return null;
 
@@ -78,6 +81,9 @@ export const VoucherLeadModal: React.FC<VoucherLeadModalProps> = ({
       aria-modal="true"
       aria-labelledby="voucher-lead-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-md overflow-hidden rounded-t-3xl border border-neutral-200 bg-white shadow-2xl sm:rounded-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-neutral-200 px-5 py-4">

@@ -9,6 +9,8 @@
    - `/invitations/{invitationId}/guests/{guestId}` contains guest phone numbers and is strictly owner-only (`get`, `list`, `create`, `update`, `delete`).
    - `/invitations/{invitationId}/giftConfirmations/{confirmId}` contains sender names and transfer amounts; guests may only `create` on a published invitation, while `get`, `list`, and `delete` are strictly owner-only.
 5. **Temporal Integrity & Volumetric Bounds**: All `createdAt` and `updatedAt` timestamps must strictly equal `request.time`. Every string field has explicit `.size()` bounds matching `firebase-blueprint.json`.
+6. **Tier Immutability**: Clients may only create invitations with `tier == 'trial'`, and `tier` cannot be escalated or modified from client writes (reserved strictly for server-side payment gateway webhooks using the Admin SDK).
+7. **Moderation Enforcement**: Public guests creating wishes may only set `hidden: true` when the parent invitation explicitly enables `rsvp_wishes.moderationEnabled == true`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must All Return PERMISSION_DENIED)
 1. **Identity Spoofing on Invitation Create**: Authenticated user A creates `/invitations/test-slug` with `ownerUid: "user-B"`.

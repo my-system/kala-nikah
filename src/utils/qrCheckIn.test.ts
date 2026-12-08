@@ -72,6 +72,22 @@ test('findGuestForCheckIn locates guests by scanned QR URI, token, or partial na
   assert.equal(findGuestForCheckIn(guests, 'bagas-nadin', rakaToken)?.id, 'gst-2');
   assert.equal(findGuestForCheckIn(guests, 'bagas-nadin', 'Irwan')?.id, 'gst-1');
   assert.equal(findGuestForCheckIn(guests, 'bagas-nadin', 'Tidak Ada'), null);
+
+  // Explicit qrToken override on GuestItem takes precedence
+  const guestsWithCustomToken: GuestItem[] = [
+    {
+      id: 'gst-custom',
+      name: 'Andi Wijaya',
+      group: 'VIP',
+      phone: '6281111111',
+      sent: true,
+      qrToken: 'KN-VIP999-BAGA',
+    },
+  ];
+  assert.equal(
+    findGuestForCheckIn(guestsWithCustomToken, 'bagas-nadin', 'KN-VIP999-BAGA')?.id,
+    'gst-custom'
+  );
 });
 
 test('sanitizeGiftConfirmationInput enforces limits, strips links, and validates required fields', () => {

@@ -26,7 +26,8 @@ import {
   DEFAULT_GUESTS,
   DEFAULT_WISHES,
 } from '../data/defaultInvitation';
-import { THEME_MANIFESTS } from '../data/themes';
+import { ASSET_IMAGES, THEME_MANIFESTS } from '../data/themes';
+import { validateMapsUrl, validateVideoUrl } from './validators';
 
 export const CURRENT_SCHEMA_VERSION = 1;
 
@@ -161,6 +162,32 @@ function resolveValidThemeId(rawThemeId: unknown): ThemeId {
   return 'minimalis-japandi';
 }
 
+function sanitizeSafeMediaUrl(url: unknown, fallback: string): string {
+  if (typeof url !== 'string') return fallback;
+  const trimmed = url.trim();
+  if (!trimmed) return fallback;
+  if (/^(javascript|vbscript|file):/i.test(trimmed)) return fallback;
+  if (trimmed.startsWith('data:')) {
+    return /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(trimmed) ? trimmed : fallback;
+  }
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  return fallback;
+}
+
+function sanitizeSafeAudioUrl(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^data:audio\/(?:mpeg|mp3|mp4|x-m4a|aac|wav|ogg|webm);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+}
+
 function normalizeCropMode(value: unknown, fallback: PhotoCropMode): PhotoCropMode {
   if (typeof value === 'string' && VALID_CROP_MODES.has(value as PhotoCropMode)) {
     return value as PhotoCropMode;
@@ -248,10 +275,7 @@ export function normalizeInvitationData(raw: unknown): InvitationData {
         : defaults.musicTrackId,
     musicEnabled:
       typeof source.musicEnabled === 'boolean' ? source.musicEnabled : defaults.musicEnabled,
-    customAudioDataUrl:
-      typeof source.customAudioDataUrl === 'string' && source.customAudioDataUrl.trim()
-        ? source.customAudioDataUrl
-        : null,
+    customAudioDataUrl: sanitizeSafeAudioUrl(source.customAudioDataUrl),
     customAudioName:
       typeof source.customAudioName === 'string' && source.customAudioName.trim()
         ? source.customAudioName
@@ -301,22 +325,67 @@ export function normalizeInvitationData(raw: unknown): InvitationData {
     cover: {
       ...defaults.cover,
       ...rawCover,
+      coverPhoto: sanitizeSafeMediaUrl(rawCover.coverPhoto, defaults.cover.coverPhoto),
     },
     couple_profile: {
       ...defaults.couple_profile,
       ...rawCouple,
+      groomPhoto: sanitizeSafeMediaUrl(rawCouple.groomPhoto, defaults.couple_profile.groomPhoto),
+      bridePhoto: sanitizeSafeMediaUrl(rawCouple.bridePhoto, defaults.couple_profile.bridePhoto),
     },
     event_schedule: {
       ...defaults.event_schedule,
       ...rawSchedule,
-      sessions: Array.isArray(rawSchedule.sessions)
+      sessions: (Array.isArray(rawSchedule.sessions)
         ? rawSchedule.sessions
-        : defaults.event_schedule.sessions,
+        : defaults.event_schedule.sessions
+      ).map((sess, idx) => {
+        const rec = isRecord(sess) ? sess : {};
+        const rawMaps = typeof rec.mapsUrl === 'string' ? rec.mapsUrl : '';
+        const mapsCheck = rawMaps.trim() ? validateMapsUrl(rawMaps) : { valid: false };
+        const fallbackSession = defaults.event_schedule.sessions[idx];
+        return {
+          ...(fallbackSession || {
+            id: `sess-${idx + 1}`,
+            title: 'Acara',
+            date: defaults.cover.eventDate,
+            startTime: '09:00',
+            endTime: '11:00',
+            timezone: 'WIB' as const,
+            venueName: defaults.cover.venueShort,
+            address: '',
+            mapsUrl: '',
+          }),
+          ...rec,
+          mapsUrl: mapsCheck.valid
+            ? mapsCheck.normalizedUrl || rawMaps.trim()
+            : rawMaps.trim()
+            ? ''
+            : fallbackSession?.mapsUrl || '',
+        };
+      }),
     },
     gallery: {
       ...defaults.gallery,
       ...rawGallery,
-      photos: Array.isArray(rawGallery.photos) ? rawGallery.photos : defaults.gallery.photos,
+      photos: (Array.isArray(rawGallery.photos)
+        ? rawGallery.photos
+        : defaults.gallery.photos
+      ).map((photo, idx) => {
+        const rec = isRecord(photo) ? photo : {};
+        const url = sanitizeSafeMediaUrl(rec.url, ASSET_IMAGES.galleryVenue);
+        return {
+          id: typeof rec.id === 'string' && rec.id.trim() ? rec.id : `g-${idx + 1}`,
+          url,
+          caption: typeof rec.caption === 'string' ? rec.caption : '',
+        };
+      }),
+      videoUrl: (() => {
+        const rawVideo = typeof rawGallery.videoUrl === 'string' ? rawGallery.videoUrl.trim() : '';
+        if (!rawVideo) return '';
+        const check = validateVideoUrl(rawVideo);
+        return check.valid ? check.normalizedUrl || rawVideo : '';
+      })(),
     },
     love_story: {
       ...defaults.love_story,
@@ -476,7 +545,22 @@ export function deleteProjectFromList(
   return remaining.length > 0 ? remaining : [createDefaultProject()];
 }
 
-export function loadGuests(adapter: StorageAdapter = storageAdapter): GuestItem[] {
+const DEFAULT_PROJECT_ID = 'proj-kalanikah-1';
+
+function resolveScopedKey(baseKey: string, projectKey?: string): string {
+  const clean = projectKey?.trim();
+  return clean ? `${baseKey}:${clean}` : baseKey;
+}
+
+export function loadGuests(
+  adapter: StorageAdapter = storageAdapter,
+  projectKey?: string
+): GuestItem[] {
+  if (projectKey) {
+    const scoped = safeParse<GuestItem[]>(adapter.getItem(resolveScopedKey(STORAGE_KEYS.guests, projectKey)));
+    if (Array.isArray(scoped)) return scoped;
+    if (projectKey !== DEFAULT_PROJECT_ID) return [];
+  }
   const stored = safeParse<GuestItem[]>(adapter.getItem(STORAGE_KEYS.guests));
   if (Array.isArray(stored)) return stored;
   return DEFAULT_GUESTS;
@@ -484,12 +568,21 @@ export function loadGuests(adapter: StorageAdapter = storageAdapter): GuestItem[
 
 export function saveGuests(
   guests: GuestItem[],
-  adapter: StorageAdapter = storageAdapter
+  adapter: StorageAdapter = storageAdapter,
+  projectKey?: string
 ): StorageResult {
-  return adapter.setItem(STORAGE_KEYS.guests, JSON.stringify(guests));
+  return adapter.setItem(resolveScopedKey(STORAGE_KEYS.guests, projectKey), JSON.stringify(guests));
 }
 
-export function loadWishes(adapter: StorageAdapter = storageAdapter): RsvpWish[] {
+export function loadWishes(
+  adapter: StorageAdapter = storageAdapter,
+  projectKey?: string
+): RsvpWish[] {
+  if (projectKey) {
+    const scoped = safeParse<RsvpWish[]>(adapter.getItem(resolveScopedKey(STORAGE_KEYS.wishes, projectKey)));
+    if (Array.isArray(scoped)) return scoped;
+    if (projectKey !== DEFAULT_PROJECT_ID) return [];
+  }
   const stored = safeParse<RsvpWish[]>(adapter.getItem(STORAGE_KEYS.wishes));
   if (Array.isArray(stored)) return stored;
   return DEFAULT_WISHES;
@@ -497,9 +590,10 @@ export function loadWishes(adapter: StorageAdapter = storageAdapter): RsvpWish[]
 
 export function saveWishes(
   wishes: RsvpWish[],
-  adapter: StorageAdapter = storageAdapter
+  adapter: StorageAdapter = storageAdapter,
+  projectKey?: string
 ): StorageResult {
-  return adapter.setItem(STORAGE_KEYS.wishes, JSON.stringify(wishes));
+  return adapter.setItem(resolveScopedKey(STORAGE_KEYS.wishes, projectKey), JSON.stringify(wishes));
 }
 
 export function loadSession(adapter: StorageAdapter = storageAdapter): UserSession | null {
@@ -540,8 +634,16 @@ export function saveVoucherLead(
 }
 
 export function loadGiftConfirmations(
-  adapter: StorageAdapter = storageAdapter
+  adapter: StorageAdapter = storageAdapter,
+  projectKey?: string
 ): GiftConfirmation[] {
+  if (projectKey) {
+    const scoped = safeParse<GiftConfirmation[]>(
+      adapter.getItem(resolveScopedKey(STORAGE_KEYS.giftConfirmations, projectKey))
+    );
+    if (Array.isArray(scoped)) return scoped;
+    if (projectKey !== DEFAULT_PROJECT_ID) return [];
+  }
   const stored = safeParse<GiftConfirmation[]>(adapter.getItem(STORAGE_KEYS.giftConfirmations));
   if (Array.isArray(stored)) return stored;
   return DEFAULT_GIFT_CONFIRMATIONS;
@@ -549,7 +651,11 @@ export function loadGiftConfirmations(
 
 export function saveGiftConfirmations(
   confirmations: GiftConfirmation[],
-  adapter: StorageAdapter = storageAdapter
+  adapter: StorageAdapter = storageAdapter,
+  projectKey?: string
 ): StorageResult {
-  return adapter.setItem(STORAGE_KEYS.giftConfirmations, JSON.stringify(confirmations));
+  return adapter.setItem(
+    resolveScopedKey(STORAGE_KEYS.giftConfirmations, projectKey),
+    JSON.stringify(confirmations)
+  );
 }

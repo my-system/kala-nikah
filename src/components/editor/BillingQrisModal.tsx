@@ -3,6 +3,7 @@ import { Check, CheckCircle2, QrCode, ShieldCheck, Tag, X } from 'lucide-react';
 import type { TierId, VoucherLead } from '../../types/invitation';
 import { PRICING_PLANS } from '../../data/themes';
 import { formatRupiah } from '../../utils/colorMatcher';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface BillingQrisModalProps {
   open: boolean;
@@ -30,6 +31,8 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
     voucherLead ? `Voucher ${voucherLead.code} (Diskon 20%) aktif otomatis.` : null
   );
   const [processing, setProcessing] = useState(false);
+
+  useModalA11y(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +76,9 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
       aria-modal="true"
       aria-labelledby="billing-qris-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-neutral-200 bg-white shadow-2xl sm:rounded-2xl">
         {/* Header */}

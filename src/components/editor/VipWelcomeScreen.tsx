@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { GuestItem } from '../../types/invitation';
 import { generateGuestQrToken, parseGuestCheckInInput } from '../../utils/qrCheckIn';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface VipWelcomeScreenProps {
   open: boolean;
@@ -40,6 +41,8 @@ export const VipWelcomeScreen: React.FC<VipWelcomeScreenProps> = ({
   const [quickInput, setQuickInput] = useState('');
   const [activeGuestId, setActiveGuestId] = useState<string | null>(highlightedGuest?.id ?? null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useModalA11y(open, onClose);
 
   const recentArrivals = useMemo(() => {
     return guests

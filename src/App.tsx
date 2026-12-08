@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, RotateCcw, X } from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type {
   AppRoute,
@@ -40,6 +40,7 @@ import { formatRupiah } from './utils/colorMatcher';
 import {
   buildUserSessionFromFirebaseUser,
   deleteCloudGuestRecord,
+  deleteCloudInvitation,
   fetchPublicInvitationBySlug,
   listOwnedCloudInvitations,
   signInWithGoogleCloud,
@@ -47,6 +48,7 @@ import {
   submitCloudGiftConfirmation,
   submitCloudWish,
   subscribeCloudGiftConfirmations,
+  subscribeCloudGuests,
   subscribeCloudWishes,
   subscribeFirebaseAuth,
   syncCloudGuestRecord,
@@ -54,12 +56,23 @@ import {
   toggleCloudWishHidden,
 } from './utils/cloudSync';
 import { THEME_MANIFESTS } from './data/themes';
-import { LandingPage } from './components/LandingPage';
-import { OnboardingWizard } from './components/OnboardingWizard';
-import { StudioEditor } from './components/editor/StudioEditor';
-import { GuestPreviewPage } from './components/GuestPreviewPage';
-import { VoucherLeadModal } from './components/VoucherLeadModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+
+const LandingPage = lazy(() =>
+  import('./components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const OnboardingWizard = lazy(() =>
+  import('./components/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
+);
+const StudioEditor = lazy(() =>
+  import('./components/editor/StudioEditor').then((m) => ({ default: m.StudioEditor }))
+);
+const GuestPreviewPage = lazy(() =>
+  import('./components/GuestPreviewPage').then((m) => ({ default: m.GuestPreviewPage }))
+);
+const VoucherLeadModal = lazy(() =>
+  import('./components/VoucherLeadModal').then((m) => ({ default: m.VoucherLeadModal }))
+);
 
 interface ToastState {
   id: number;
@@ -67,52 +80,20 @@ interface ToastState {
   variant: 'success' | 'warning';
 }
 
-class AppErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; message: string }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, message: '' };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return {
-      hasError: true,
-      message: error?.message || 'Terjadi kendala tak terduga saat memuat halaman.',
-    };
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex min-h-[100svh] items-center justify-center bg-[#FAF7F2] px-6 text-center text-neutral-900">
-          <div className="max-w-sm space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-            <AlertTriangle className="mx-auto h-8 w-8 text-amber-600" aria-hidden="true" />
-            <h1 className="text-base font-semibold">Terjadi Kendala Sementara</h1>
-            <p className="text-xs leading-relaxed text-neutral-600">{this.state.message}</p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-900 px-4 text-xs font-semibold text-white hover:bg-emerald-800"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Muat Ulang Halaman</span>
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+const RouteLoader: React.FC<{ label?: string }> = ({ label = 'Memuat KalaNikah...' }) => (
+  <div className="flex min-h-[100svh] flex-col items-center justify-center gap-3 bg-[#F8F6F1] px-6 text-center text-[#0C261F]">
+    <Loader2 className="h-6 w-6 animate-spin text-emerald-800" aria-hidden="true" />
+    <p className="text-xs font-medium text-neutral-600">{label}</p>
+  </div>
+);
 
 function readInitialRoute(): { route: AppRoute; toGuest: string; inviteSlug: string } {
   if (typeof window === 'undefined') return { route: 'landing', toGuest: '', inviteSlug: '' };
   try {
     const params = new URLSearchParams(window.location.search);
     const toGuest = params.get('to') || '';
-    const inviteSlug = (params.get('invite') || '').trim();
+    const pathMatch = /^\/u\/([a-z0-9-]{2,80})\/?$/i.exec(window.location.pathname);
+    const inviteSlug = (pathMatch?.[1] || params.get('invite') || '').trim().toLowerCase();
     const autostart = params.get('autostart');
     const hash = window.location.hash.replace(/^#\/?/, '').split('?')[0];
 
@@ -137,23 +118,26 @@ function readInitialRoute(): { route: AppRoute; toGuest: string; inviteSlug: str
   }
 }
 
-function KalaNikahApp() {
+export default function App() {
   const initial = readInitialRoute();
 
   const [route, setRoute] = useState<AppRoute>(initial.route);
   const [guestParam, setGuestParam] = useState<string>(initial.toGuest);
-  const [publicInviteSlug] = useState<string>(initial.inviteSlug);
+  const [publicInviteSlug, setPublicInviteSlug] = useState<string>(initial.inviteSlug);
   const [publicCloudProject, setPublicCloudProject] = useState<InvitationProject | null>(null);
   const [publicCloudWishes, setPublicCloudWishes] = useState<RsvpWish[] | null>(null);
+  const [publicInviteStatus, setPublicInviteStatus] = useState<
+    'idle' | 'loading' | 'ready' | 'not_found'
+  >(initial.inviteSlug ? 'loading' : 'idle');
 
   const [project, setProject] = useState<InvitationProject>(() => loadProject());
   const [projectsList, setProjectsList] = useState<InvitationProject[]>(() =>
     loadProjectList(loadProject())
   );
-  const [guests, setGuests] = useState<GuestItem[]>(() => loadGuests());
-  const [wishes, setWishes] = useState<RsvpWish[]>(() => loadWishes());
+  const [guests, setGuests] = useState<GuestItem[]>(() => loadGuests(undefined, project.id));
+  const [wishes, setWishes] = useState<RsvpWish[]>(() => loadWishes(undefined, project.id));
   const [giftConfirmations, setGiftConfirmations] = useState<GiftConfirmation[]>(() =>
-    loadGiftConfirmations()
+    loadGiftConfirmations(undefined, project.id)
   );
   const [session, setSession] = useState<UserSession | null>(() => loadSession());
   const [domainMode, setDomainMode] = useState<DomainMode>(() => loadDomainMode());
@@ -170,7 +154,9 @@ function KalaNikahApp() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const guestsRef = useRef<GuestItem[]>(guests);
+  const projectIdRef = useRef<string>(project.id);
   guestsRef.current = guests;
+  projectIdRef.current = project.id;
 
   const isCloudSignedIn = Boolean(firebaseUser && firebaseUser.emailVerified);
   const isViewingCloudPublicInvite = Boolean(publicInviteSlug && publicCloudProject);
@@ -194,7 +180,12 @@ function KalaNikahApp() {
     [notify]
   );
 
-  // Clean up toast timer on unmount
+  const loadScopedCollections = useCallback((projectId: string) => {
+    setGuests(loadGuests(undefined, projectId));
+    setWishes(loadWishes(undefined, projectId));
+    setGiftConfirmations(loadGiftConfirmations(undefined, projectId));
+  }, []);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
@@ -203,7 +194,6 @@ function KalaNikahApp() {
     };
   }, []);
 
-  // Subscribe to Firebase Authentication state
   useEffect(() => {
     const unsub = subscribeFirebaseAuth((user) => {
       setFirebaseUser(user);
@@ -217,25 +207,33 @@ function KalaNikahApp() {
     return unsub;
   }, []);
 
-  // Load public cloud invitation if `?invite={slug}` is present in the URL
+  // Load public cloud invitation when `/u/:slug` or `?invite=:slug` is present
   useEffect(() => {
-    if (!publicInviteSlug) return;
+    if (!publicInviteSlug) {
+      setPublicInviteStatus('idle');
+      setPublicCloudProject(null);
+      setPublicCloudWishes(null);
+      return;
+    }
+
     let active = true;
+    setPublicInviteStatus('loading');
+
     fetchPublicInvitationBySlug(publicInviteSlug)
       .then((cloudProj) => {
         if (!active) return;
-        if (cloudProj) {
+        if (cloudProj && cloudProj.status === 'published') {
           setPublicCloudProject(cloudProj);
+          setPublicInviteStatus('ready');
         } else {
-          notify(
-            `Undangan "${publicInviteSlug}" belum ditemukan di cloud; menampilkan pratinjau lokal.`,
-            'warning'
-          );
+          setPublicCloudProject(null);
+          setPublicInviteStatus('not_found');
         }
       })
       .catch(() => {
         if (active) {
-          notify('Gagal memuat undangan cloud; menampilkan mode lokal.', 'warning');
+          setPublicCloudProject(null);
+          setPublicInviteStatus('not_found');
         }
       });
 
@@ -246,7 +244,7 @@ function KalaNikahApp() {
         if (active) setPublicCloudWishes(cloudWishes);
       },
       () => {
-        // Silently keep local wishes fallback if public slug does not exist yet
+        // Keep empty fallback if public slug does not exist
       }
     );
 
@@ -254,20 +252,24 @@ function KalaNikahApp() {
       active = false;
       unsubWishes();
     };
-  }, [publicInviteSlug, notify]);
+  }, [publicInviteSlug]);
 
-  // Owner real-time Firestore subscriptions for wishes & private gift confirmations
+  // Owner real-time Firestore subscriptions for wishes, gifts & reception guest check-ins
   useEffect(() => {
     if (!cloudAuthReady || !isCloudSignedIn || !project.cloudSyncedAt || !project.slug) {
       return;
     }
+
+    const activeProjectId = project.id;
+    const isCloudLoadedProject = activeProjectId.startsWith('cloud-');
+
     const unsubWishes = subscribeCloudWishes(
       project.slug,
       true,
       (cloudItems) => {
-        if (cloudItems.length > 0) {
+        if (isCloudLoadedProject || cloudItems.length > 0) {
           setWishes(cloudItems);
-          saveWishes(cloudItems);
+          saveWishes(cloudItems, undefined, activeProjectId);
         }
       },
       () => {
@@ -278,9 +280,22 @@ function KalaNikahApp() {
     const unsubGifts = subscribeCloudGiftConfirmations(
       project.slug,
       (cloudGifts) => {
-        if (cloudGifts.length > 0) {
+        if (isCloudLoadedProject || cloudGifts.length > 0) {
           setGiftConfirmations(cloudGifts);
-          saveGiftConfirmations(cloudGifts);
+          saveGiftConfirmations(cloudGifts, undefined, activeProjectId);
+        }
+      },
+      () => {
+        // Keep local cache if offline
+      }
+    );
+
+    const unsubGuests = subscribeCloudGuests(
+      project.slug,
+      (cloudGuests) => {
+        if (isCloudLoadedProject || cloudGuests.length > 0) {
+          setGuests(cloudGuests);
+          saveGuests(cloudGuests, undefined, activeProjectId);
         }
       },
       () => {
@@ -291,11 +306,16 @@ function KalaNikahApp() {
     return () => {
       unsubWishes();
       unsubGifts();
+      unsubGuests();
     };
-  }, [cloudAuthReady, isCloudSignedIn, project.cloudSyncedAt, project.slug]);
+  }, [cloudAuthReady, isCloudSignedIn, project.cloudSyncedAt, project.slug, project.id]);
 
-  // Sync hash navigation safely (guards against SecurityError in sandboxed iframes)
+  // Sync URL navigation safely while preserving `/u/:slug` clean public URLs
   useEffect(() => {
+    if (publicInviteSlug && route === 'preview') {
+      return;
+    }
+
     const hashMap: Record<AppRoute, string> = {
       landing: '#/',
       onboarding: '#/onboarding',
@@ -304,28 +324,41 @@ function KalaNikahApp() {
     };
     const nextHash = hashMap[route];
     try {
-      if (window.location.hash !== nextHash) {
-        window.history.replaceState(
-          null,
-          '',
-          `${window.location.pathname}${window.location.search}${nextHash}`
-        );
+      const targetUrl = `/${nextHash}`;
+      if (window.location.pathname.startsWith('/u/') || window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', targetUrl);
       }
     } catch {
       // Safely ignore SecurityError in restricted iframe sandboxes
     }
-  }, [route]);
+  }, [route, publicInviteSlug]);
 
-  // Listen to browser hash changes
   useEffect(() => {
-    const onHashChange = () => {
+    const onLocationChange = () => {
       const parsed = readInitialRoute();
       setRoute(parsed.route);
+      setPublicInviteSlug(parsed.inviteSlug);
       if (parsed.toGuest) setGuestParam(parsed.toGuest);
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', onLocationChange);
+    window.addEventListener('popstate', onLocationChange);
+    return () => {
+      window.removeEventListener('hashchange', onLocationChange);
+      window.removeEventListener('popstate', onLocationChange);
+    };
   }, []);
+
+  const persistProjectAndList = useCallback(
+    (updated: InvitationProject) => {
+      checkStorage(saveProject(updated));
+      setProjectsList((prevList) => {
+        const nextList = upsertProjectInList(prevList, updated);
+        saveProjectList(nextList);
+        return nextList;
+      });
+    },
+    [checkStorage]
+  );
 
   const handleGoogleSignIn = async () => {
     try {
@@ -359,22 +392,32 @@ function KalaNikahApp() {
     }
     setCloudSyncing(true);
     try {
-      const { slug, syncedAt } = await syncInvitationToCloud(targetProject, publish);
-      setProject((prev) => {
-        const updated: InvitationProject = {
-          ...prev,
-          slug,
-          ownerUid: firebaseUser?.uid ?? prev.ownerUid ?? null,
-          cloudSyncedAt: syncedAt,
-        };
-        checkStorage(saveProject(updated));
-        return updated;
-      });
-      notify(
-        publish
-          ? `Undangan berhasil tayang online di Cloud (?invite=${slug})!`
-          : 'Draf undangan berhasil disinkronkan ke Cloud Firestore.'
-      );
+      const wasFirstCloudSync = !targetProject.cloudSyncedAt;
+      const { slug, syncedAt, warnings } = await syncInvitationToCloud(targetProject, publish);
+      const updatedProject: InvitationProject = {
+        ...targetProject,
+        slug,
+        ownerUid: firebaseUser?.uid ?? targetProject.ownerUid ?? null,
+        cloudSyncedAt: syncedAt,
+      };
+      setProject(updatedProject);
+      persistProjectAndList(updatedProject);
+
+      if (wasFirstCloudSync && guestsRef.current.length > 0) {
+        for (const item of guestsRef.current) {
+          void syncCloudGuestRecord(slug, item).catch(() => {});
+        }
+      }
+
+      if (warnings.length > 0) {
+        notify(warnings[0], 'warning');
+      } else {
+        notify(
+          publish
+            ? `Undangan berhasil tayang online di Cloud (/u/${slug})!`
+            : 'Draf undangan berhasil disinkronkan ke Cloud Firestore.'
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan ke Cloud.';
       notify(msg, 'warning');
@@ -391,6 +434,7 @@ function KalaNikahApp() {
   const handleStartOnboarding = (themeId?: ThemeId, tier?: TierId) => {
     if (themeId) setOnboardingTheme(themeId);
     if (tier) setOnboardingTier(tier);
+    setPublicInviteSlug('');
     setRoute('onboarding');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -415,29 +459,20 @@ function KalaNikahApp() {
     };
 
     setProject(nextProject);
-    checkStorage(saveProject(nextProject));
+    persistProjectAndList(nextProject);
+    loadScopedCollections(nextProject.id);
     setSession(nextSession);
     checkStorage(saveSession(nextSession));
+    setPublicInviteSlug('');
     setRoute('editor');
     notify('Draf undangan Anda siap disunting di Studio KalaNikah!');
     window.scrollTo({ top: 0 });
   };
 
-  const persistProjectAndList = useCallback(
-    (updated: InvitationProject) => {
-      checkStorage(saveProject(updated));
-      setProjectsList((prevList) => {
-        const nextList = upsertProjectInList(prevList, updated);
-        saveProjectList(nextList);
-        return nextList;
-      });
-    },
-    [checkStorage]
-  );
-
   const handleSelectProject = (nextProj: InvitationProject) => {
     setProject(nextProj);
     persistProjectAndList(nextProj);
+    loadScopedCollections(nextProj.id);
     notify(
       `Beralih ke undangan ${nextProj.draftJson.cover.groomNickname} & ${nextProj.draftJson.cover.brideNickname}.`
     );
@@ -446,6 +481,7 @@ function KalaNikahApp() {
   const handleCreateProject = (nextProj: InvitationProject) => {
     setProject(nextProj);
     persistProjectAndList(nextProj);
+    loadScopedCollections(nextProj.id);
     notify(
       `Proyek baru "${nextProj.draftJson.cover.groomNickname} & ${nextProj.draftJson.cover.brideNickname}" berhasil dibuat!`
     );
@@ -465,20 +501,25 @@ function KalaNikahApp() {
     };
     setProject(duplicated);
     persistProjectAndList(duplicated);
+    loadScopedCollections(duplicated.id);
     notify(`Salinan undangan "${copySlug}" berhasil dibuat.`);
   };
 
   const handleDeleteProject = (projectId: string) => {
-    setProjectsList((prev) => {
-      const next = deleteProjectFromList(prev, projectId);
-      saveProjectList(next);
-      if (project.id === projectId && next[0]) {
-        setProject(next[0]);
-        saveProject(next[0]);
-      }
-      return next;
-    });
-    notify('Proyek undangan dihapus dari daftar lokal.');
+    const target = projectsList.find((p) => p.id === projectId);
+    if (isCloudSignedIn && target?.cloudSyncedAt && target.slug) {
+      void deleteCloudInvitation(target.slug).catch(() => {});
+    }
+
+    const next = deleteProjectFromList(projectsList, projectId);
+    setProjectsList(next);
+    saveProjectList(next);
+    if (project.id === projectId && next[0]) {
+      setProject(next[0]);
+      saveProject(next[0]);
+      loadScopedCollections(next[0].id);
+    }
+    notify('Proyek undangan dihapus.');
   };
 
   const handleSyncProjectsFromCloud = async (): Promise<number> => {
@@ -510,26 +551,24 @@ function KalaNikahApp() {
   };
 
   const handlePublishProject = () => {
-    let publishedSnapshot: InvitationProject | null = null;
-    setProject((prev) => {
-      const manifest =
-        THEME_MANIFESTS[prev.draftJson.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
-      const snapshot = JSON.parse(JSON.stringify(prev.draftJson)) as InvitationData;
-      snapshot.themeId = manifest.id;
-      snapshot.schemaVersion = snapshot.schemaVersion || 1;
-      const updated: InvitationProject = {
-        ...prev,
-        status: 'published',
-        publishedVersion: prev.publishedVersion + 1,
-        publishedAt: new Date().toISOString(),
-        publishedJson: snapshot,
-      };
-      publishedSnapshot = updated;
-      persistProjectAndList(updated);
-      return updated;
-    });
+    const manifest =
+      THEME_MANIFESTS[project.draftJson.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
+    const snapshot = JSON.parse(JSON.stringify(project.draftJson)) as InvitationData;
+    snapshot.themeId = manifest.id;
+    snapshot.schemaVersion = snapshot.schemaVersion || 1;
+    const publishedSnapshot: InvitationProject = {
+      ...project,
+      status: 'published',
+      publishedVersion: project.publishedVersion + 1,
+      publishedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      publishedJson: snapshot,
+    };
 
-    if (isCloudSignedIn && publishedSnapshot) {
+    setProject(publishedSnapshot);
+    persistProjectAndList(publishedSnapshot);
+
+    if (isCloudSignedIn) {
       void handleSyncCloudNow(true, publishedSnapshot);
     }
   };
@@ -541,22 +580,21 @@ function KalaNikahApp() {
         tier: nextTier,
         updatedAt: new Date().toISOString(),
       };
-      checkStorage(saveProject(updated));
+      persistProjectAndList(updated);
       return updated;
     });
     setDomainMode('paid');
     checkStorage(saveDomainMode('paid'));
     notify(
-      `Pembayaran QRIS ${formatRupiah(paidAmount)} berhasil! Paket ${nextTier.toUpperCase()} kini aktif di undangnikah.app.`
+      `Simulasi aktivasi paket ${nextTier.toUpperCase()} (${formatRupiah(paidAmount)}) aktif secara lokal di pratinjau.`
     );
   };
 
   const handleUpdateGuests = (next: GuestItem[]) => {
     const prevGuests = guestsRef.current;
     setGuests(next);
-    checkStorage(saveGuests(next));
+    checkStorage(saveGuests(next, undefined, projectIdRef.current));
 
-    // Sync guest diffs to Firestore when cloud-synced
     if (isCloudSignedIn && project.cloudSyncedAt) {
       const nextIds = new Set(next.map((g) => g.id));
       for (const oldGuest of prevGuests) {
@@ -584,16 +622,19 @@ function KalaNikahApp() {
   const handleAddWish = (
     wishInput: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }
   ) => {
+    const isHidden = Boolean(wishInput.hidden);
     const newWish: RsvpWish = {
       ...wishInput,
       id: `wsh-${Date.now()}`,
       createdAt: new Date().toISOString(),
-      hidden: Boolean(wishInput.hidden),
+      hidden: isHidden,
     };
 
     if (isViewingCloudPublicInvite && publicInviteSlug) {
-      setPublicCloudWishes((prev) => [newWish, ...(prev ?? [])]);
-      void submitCloudWish(publicInviteSlug, wishInput).catch(() => {
+      if (!isHidden) {
+        setPublicCloudWishes((prev) => [newWish, ...(prev ?? [])]);
+      }
+      void submitCloudWish(publicInviteSlug, { ...wishInput, hidden: isHidden }).catch(() => {
         notify('Ucapan tersimpan sementara; gagal mengirim ke server.', 'warning');
       });
       return;
@@ -601,12 +642,12 @@ function KalaNikahApp() {
 
     setWishes((prev) => {
       const next = [newWish, ...prev];
-      checkStorage(saveWishes(next));
+      checkStorage(saveWishes(next, undefined, projectIdRef.current));
       return next;
     });
 
     if (project.cloudSyncedAt && project.status === 'published') {
-      void submitCloudWish(project.slug, wishInput).catch(() => {});
+      void submitCloudWish(project.slug, { ...wishInput, hidden: isHidden }).catch(() => {});
     }
   };
 
@@ -620,7 +661,7 @@ function KalaNikahApp() {
         }
         return w;
       });
-      checkStorage(saveWishes(next));
+      checkStorage(saveWishes(next, undefined, projectIdRef.current));
       return next;
     });
 
@@ -639,7 +680,7 @@ function KalaNikahApp() {
     };
     setGiftConfirmations((prev) => {
       const next = [newConfirmation, ...prev];
-      checkStorage(saveGiftConfirmations(next));
+      checkStorage(saveGiftConfirmations(next, undefined, projectIdRef.current));
       return next;
     });
     notify(`Konfirmasi tanda kasih dari ${input.senderName} diterima!`);
@@ -688,32 +729,76 @@ function KalaNikahApp() {
             }
           : null,
       };
-      checkStorage(saveProject(updated));
+      persistProjectAndList(updated);
       return updated;
     });
+    setPublicInviteSlug('');
     setRoute('preview');
     window.scrollTo({ top: 0 });
   };
 
-  const activePreviewProject = isViewingCloudPublicInvite && publicCloudProject
-    ? publicCloudProject
-    : project;
-  const activePreviewWishes = isViewingCloudPublicInvite && publicCloudWishes !== null
-    ? publicCloudWishes
-    : wishes;
+  const handleExitPublicInviteToHome = () => {
+    setPublicInviteSlug('');
+    setPublicCloudProject(null);
+    setPublicCloudWishes(null);
+    setPublicInviteStatus('idle');
+    setRoute('landing');
+  };
 
-  return (
-    <>
-      {route === 'onboarding' ? (
+  const activePreviewProject =
+    isViewingCloudPublicInvite && publicCloudProject ? publicCloudProject : project;
+  const activePreviewWishes =
+    isViewingCloudPublicInvite && publicCloudWishes !== null ? publicCloudWishes : wishes;
+
+  const renderMainRoute = () => {
+    if (publicInviteSlug && route === 'preview') {
+      if (publicInviteStatus === 'loading') {
+        return <RouteLoader label="Membuka undangan pernikahan..." />;
+      }
+      if (publicInviteStatus === 'not_found' || !publicCloudProject) {
+        return (
+          <div className="flex min-h-[100svh] items-center justify-center bg-[#F8F6F1] px-6 text-center text-[#111915]">
+            <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#E3DCCB] bg-white p-7 shadow-sm">
+              <AlertTriangle className="mx-auto h-9 w-9 text-amber-600" aria-hidden="true" />
+              <h1 className="font-editorial text-2xl font-semibold text-[#0C261F]">
+                Undangan Tidak Ditemukan
+              </h1>
+              <p className="text-xs leading-relaxed text-[#555A53]">
+                Tautan undangan <strong className="text-neutral-800">/{publicInviteSlug}</strong>{' '}
+                belum dipublikasikan atau sudah tidak aktif di Cloud KalaNikah.
+              </p>
+              <button
+                type="button"
+                onClick={handleExitPublicInviteToHome}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0C261F] px-5 text-xs font-semibold text-[#F8F6F1] hover:bg-[#14392E]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Kembali ke Beranda KalaNikah</span>
+              </button>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    if (route === 'onboarding') {
+      return (
         <OnboardingWizard
           initialTheme={onboardingTheme}
           initialTier={onboardingTier}
           existingSession={session}
-          onBackToLanding={() => setRoute('landing')}
+          onBackToLanding={() => {
+            setPublicInviteSlug('');
+            setRoute('landing');
+          }}
           onComplete={handleCompleteOnboarding}
           onNotify={(msg) => notify(msg)}
         />
-      ) : route === 'editor' ? (
+      );
+    }
+
+    if (route === 'editor') {
+      return (
         <StudioEditor
           project={project}
           projects={projectsList}
@@ -742,49 +827,75 @@ function KalaNikahApp() {
           onToggleWishHidden={handleToggleWishHidden}
           onAddWish={handleAddWish}
           onSubmitGiftConfirmation={handleAddGiftConfirmation}
-          onOpenGuestPreview={() => setRoute('preview')}
-          onBackToLanding={() => setRoute('landing')}
+          onOpenGuestPreview={() => {
+            setPublicInviteSlug('');
+            setRoute('preview');
+          }}
+          onBackToLanding={() => {
+            setPublicInviteSlug('');
+            setRoute('landing');
+          }}
           onNotify={notify}
         />
-      ) : route === 'preview' ? (
+      );
+    }
+
+    if (route === 'preview') {
+      return (
         <GuestPreviewPage
           project={activePreviewProject}
-          guests={guests}
+          guests={isViewingCloudPublicInvite ? [] : guests}
           wishes={activePreviewWishes}
           initialGuestName={guestParam || 'Bapak Irwan & Keluarga'}
-          domainMode={domainMode}
+          domainMode={isViewingCloudPublicInvite ? 'paid' : domainMode}
           isCloudPublicMode={isViewingCloudPublicInvite}
           onChangeDomainMode={handleDomainModeChange}
           onAddWish={handleAddWish}
           onSubmitGiftConfirmation={handleAddGiftConfirmation}
-          onBackToStudio={() => setRoute('editor')}
+          onBackToStudio={() => {
+            setPublicInviteSlug('');
+            setRoute('editor');
+          }}
           onOpenVoucherModal={(themeId) => setVoucherModalTheme(themeId)}
         />
-      ) : (
-        <LandingPage
-          hasSavedDraft={Boolean(session)}
-          onStartOnboarding={handleStartOnboarding}
-          onOpenStudio={() => setRoute('editor')}
-          onOpenGuestDemo={handleOpenGuestDemoFromLanding}
-        />
-      )}
+      );
+    }
+
+    return (
+      <LandingPage
+        hasSavedDraft={Boolean(session)}
+        onStartOnboarding={handleStartOnboarding}
+        onOpenStudio={() => {
+          setPublicInviteSlug('');
+          setRoute('editor');
+        }}
+        onOpenGuestDemo={handleOpenGuestDemoFromLanding}
+      />
+    );
+  };
+
+  return (
+    <>
+      <Suspense fallback={<RouteLoader />}>{renderMainRoute()}</Suspense>
 
       {/* Global PWA Offline Status Banner */}
       <OfflineIndicator />
 
       {/* Viral Lead-Capture Voucher Modal */}
       {voucherModalTheme && (
-        <VoucherLeadModal
-          open={Boolean(voucherModalTheme)}
-          themeId={voucherModalTheme}
-          existingLead={voucherLead}
-          onClose={() => setVoucherModalTheme(null)}
-          onClaimVoucher={handleClaimVoucher}
-          onUseVoucherForNewInvite={(themeId) => {
-            setVoucherModalTheme(null);
-            handleStartOnboarding(themeId, 'premium');
-          }}
-        />
+        <Suspense fallback={null}>
+          <VoucherLeadModal
+            open={Boolean(voucherModalTheme)}
+            themeId={voucherModalTheme}
+            existingLead={voucherLead}
+            onClose={() => setVoucherModalTheme(null)}
+            onClaimVoucher={handleClaimVoucher}
+            onUseVoucherForNewInvite={(themeId) => {
+              setVoucherModalTheme(null);
+              handleStartOnboarding(themeId, 'premium');
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Global Indonesian Toast Notification */}
@@ -817,13 +928,5 @@ function KalaNikahApp() {
         </div>
       )}
     </>
-  );
-}
-
-export default function App() {
-  return (
-    <AppErrorBoundary>
-      <KalaNikahApp />
-    </AppErrorBoundary>
   );
 }

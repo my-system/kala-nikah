@@ -14,6 +14,7 @@ import type { InvitationProject, ThemeId, UserSession } from '../../types/invita
 import { THEME_LIST, THEME_MANIFESTS } from '../../data/themes';
 import { createDefaultInvitationData } from '../../data/defaultInvitation';
 import { sanitizeCloudSlug } from '../../utils/cloudSync';
+import { useModalA11y } from '../../hooks/useModalA11y';
 
 interface ProjectsDashboardModalProps {
   open: boolean;
@@ -49,6 +50,8 @@ export const ProjectsDashboardModal: React.FC<ProjectsDashboardModalProps> = ({
   const [themeId, setThemeId] = useState<ThemeId>('pendopo-cahaya-cinematic');
   const [loadingCloud, setLoadingCloud] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+
+  useModalA11y(open, onClose);
 
   if (!open) return null;
 
@@ -130,6 +133,9 @@ export const ProjectsDashboardModal: React.FC<ProjectsDashboardModalProps> = ({
       aria-modal="true"
       aria-label="Dasbor Multi-Proyek Undangan"
       data-testid="projects-dashboard-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#DFD7C8] bg-[#FAF8F3] shadow-2xl">
         {/* Header */}
