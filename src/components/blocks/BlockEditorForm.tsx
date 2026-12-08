@@ -793,6 +793,156 @@ export const BlockEditorForm: React.FC<BlockEditorFormProps> = ({
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Tambah Sesi Acara</span>
         </button>
+
+        {/* Dress Code Guide Editor */}
+        {(() => {
+          const dc = data.dressCode ?? {
+            enabled: false,
+            title: 'Panduan Busana (Dress Code)',
+            note: 'Kenakan busana bernuansa lembut yang selaras dengan suasana acara kami.',
+            swatches: [
+              { id: 'dc-1', label: 'Ivory', hex: '#F4EFE6' },
+              { id: 'dc-2', label: 'Sage', hex: '#7D8E7A' },
+              { id: 'dc-3', label: 'Emas', hex: '#C6A358' },
+            ],
+          };
+
+          const updateDressCode = (patch: Partial<typeof dc>) => {
+            onChange({
+              ...data,
+              dressCode: { ...dc, ...patch },
+            });
+          };
+
+          return (
+            <div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="block text-xs font-semibold text-neutral-900">
+                    Panduan Dress Code Tamu
+                  </span>
+                  <span className="block text-[11px] text-neutral-500">
+                    Tampilkan palet warna busana di bawah jadwal acara
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  aria-label="Aktifkan panduan dress code"
+                  checked={dc.enabled}
+                  onChange={(e) => updateDressCode({ enabled: e.target.checked })}
+                  className="h-5 w-5 accent-emerald-800"
+                />
+              </div>
+
+              {dc.enabled && (
+                <div className="space-y-3 border-t border-neutral-200 pt-3">
+                  <div>
+                    <label
+                      htmlFor="ed-dresscode-title"
+                      className="mb-1 block text-xs text-neutral-600"
+                    >
+                      Judul Dress Code
+                    </label>
+                    <input
+                      id="ed-dresscode-title"
+                      type="text"
+                      value={dc.title}
+                      onChange={(e) => updateDressCode({ title: e.target.value })}
+                      className="w-full min-h-[44px] rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="ed-dresscode-note"
+                      className="mb-1 block text-xs text-neutral-600"
+                    >
+                      Catatan Busana
+                    </label>
+                    <textarea
+                      id="ed-dresscode-note"
+                      rows={2}
+                      value={dc.note}
+                      onChange={(e) => updateDressCode({ note: e.target.value })}
+                      className="w-full rounded-xl border border-neutral-200 bg-white p-2.5 text-xs text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-xs font-medium text-neutral-700">
+                      Swatch Warna Busana ({dc.swatches.length}/6)
+                    </span>
+                    {dc.swatches.map((swatch, sIdx) => (
+                      <div key={swatch.id} className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          aria-label={`Warna swatch ${sIdx + 1}`}
+                          value={swatch.hex}
+                          onChange={(e) =>
+                            updateDressCode({
+                              swatches: dc.swatches.map((item) =>
+                                item.id === swatch.id ? { ...item, hex: e.target.value } : item
+                              ),
+                            })
+                          }
+                          className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-neutral-200 bg-white p-1"
+                        />
+                        <input
+                          type="text"
+                          aria-label={`Label swatch ${sIdx + 1}`}
+                          value={swatch.label}
+                          onChange={(e) =>
+                            updateDressCode({
+                              swatches: dc.swatches.map((item) =>
+                                item.id === swatch.id ? { ...item, label: e.target.value } : item
+                              ),
+                            })
+                          }
+                          placeholder="Nama warna"
+                          className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                        />
+                        {dc.swatches.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Hapus swatch ${swatch.label}`}
+                            onClick={() =>
+                              updateDressCode({
+                                swatches: dc.swatches.filter((item) => item.id !== swatch.id),
+                              })
+                            }
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-neutral-400 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {dc.swatches.length < 6 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDressCode({
+                            swatches: [
+                              ...dc.swatches,
+                              {
+                                id: `dc-${Date.now()}`,
+                                label: 'Champagne',
+                                hex: '#E3D4BC',
+                              },
+                            ],
+                          })
+                        }
+                        className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-neutral-300 bg-white px-3 text-xs font-medium text-neutral-700 hover:border-emerald-700"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Tambah Warna Dress Code</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     );
   }

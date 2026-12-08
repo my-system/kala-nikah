@@ -3,19 +3,19 @@ import {
   AnimatePresence,
   motion,
   useInView,
-  useMotionValueEvent,
   useReducedMotion,
   useScroll,
-  useSpring,
   useTransform,
-  useVelocity,
 } from 'motion/react';
 import type { BlockType, PhotoCropMode, ThemeId } from '../../types/invitation';
 import {
   FLAGSHIP_PHYSICS_PROFILES,
   LAYAR_KISAH_SHUTTER_EASE,
   PENDOPO_CANDLELIGHT_EASE,
+  buildFlickerBoostCssVars,
   computeFilmGrainFlicker,
+  computeScrollYVelocity,
+  decayScrollVelocity,
   getStagedRevealTierSpec,
   type FlagshipRevealProfile,
 } from '../../utils/cinematicStagedReveal';
@@ -481,9 +481,11 @@ export interface FilmGrainOverlayProps {
 }
 
 /**
- * Progressive 35mm film grain overlay using SVG feTurbulence that reacts to scroll velocity.
- * Smoothly ramps grain intensity, micro-jitter, and subtle projector flicker during scrolling
- * with zero per-frame React re-renders, then settles back to a serene analog baseline at rest.
+ * Progressive 35mm film grain overlay for Layar Kisah Cinema using SVG feTurbulence.
+ * Dynamically calculates scroll velocity from `window.scrollY` (or an optional scroll container),
+ * smoothly decays back to rest via `requestAnimationFrame` with zero React re-renders, and injects
+ * `--flicker-boost` (plus `--cinema-flicker-boost` and `--grain-opacity`) into CSS custom properties
+ * to drive reactive 35mm projector flicker intensity and micro frame jitter.
  */
 export const FilmGrainOverlay: React.FC<FilmGrainOverlayProps> = ({
   scrollContainerRef,
@@ -497,52 +499,89 @@ export const FilmGrainOverlay: React.FC<FilmGrainOverlayProps> = ({
   const grainSvgRef = useRef<SVGSVGElement>(null);
   const frameStepRef = useRef(0);
 
-  const { scrollY } = useScroll(
-    scrollContainerRef ? { container: scrollContainerRef } : undefined
-  );
-  const rawVelocity = useVelocity(scrollY);
-  const smoothVelocity = useSpring(rawVelocity, {
-    stiffness: 155,
-    damping: 26,
-    mass: 0.45,
-  });
-
   useEffect(() => {
     const wrapper = wrapperRef.current;
     const svg = grainSvgRef.current;
     if (!wrapper || !svg) return;
-    const initial = computeFilmGrainFlicker(0, isCalm);
-    wrapper.dataset.grainLevel = initial.intensityLevel;
-    wrapper.dataset.grainOpacity = initial.opacity.toFixed(4);
-    wrapper.style.setProperty('--cinema-flicker-boost', String(initial.flickerBoost));
-    svg.style.opacity = String(initial.opacity);
-    svg.style.transform = 'translate3d(0px, 0px, 0) scale(1.02)';
-  }, [isCalm]);
 
-  useMotionValueEvent(smoothVelocity, 'change', (latestVelocity) => {
+    const applyFlickerState = (velocityPxPerSec: number, calmMode: boolean) => {
+      const flicker = computeFilmGrainFlicker(velocityPxPerSec, calmMode);
+      const cssVars = buildFlickerBoostCssVars(flicker);
+      wrapper.dataset.grainLevel = flicker.intensityLevel;
+      wrapper.dataset.grainOpacity = flicker.opacity.toFixed(4);
+      wrapper.dataset.flickerBoost = cssVars['--flicker-boost'];
+      wrapper.dataset.scrollVelocity = String(Math.round(Math.abs(velocityPxPerSec)));
+      wrapper.style.setProperty('--flicker-boost', cssVars['--flicker-boost']);
+      wrapper.style.setProperty('--cinema-flicker-boost', cssVars['--cinema-flicker-boost']);
+      wrapper.style.setProperty('--grain-opacity', cssVars['--grain-opacity']);
+
+      if (!calmMode && flicker.jitterPx > 0.25) {
+        frameStepRef.current = (frameStepRef.current + 1) % 6;
+        const step = frameStepRef.current;
+        const dx = (((step % 3) - 1) * flicker.jitterPx).toFixed(2);
+        const dy = ((step < 3 ? -0.6 : 0.6) * flicker.jitterPx).toFixed(2);
+        svg.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
+      } else {
+        svg.style.transform = 'translate3d(0px, 0px, 0) scale(1.02)';
+      }
+    };
+
+    applyFlickerState(0, isCalm);
     if (isCalm) return;
-    const wrapper = wrapperRef.current;
-    const svg = grainSvgRef.current;
-    if (!wrapper || !svg) return;
 
-    const flicker = computeFilmGrainFlicker(latestVelocity, false);
-    wrapper.dataset.grainLevel = flicker.intensityLevel;
-    wrapper.dataset.grainOpacity = flicker.opacity.toFixed(4);
-    wrapper.style.setProperty('--cinema-flicker-boost', String(flicker.flickerBoost));
-    svg.style.opacity = String(flicker.opacity);
+    const containerEl = scrollContainerRef?.current ?? null;
+    const readScrollY = () => (containerEl ? containerEl.scrollTop : window.scrollY);
 
-    if (flicker.jitterPx > 0.25) {
-      frameStepRef.current = (frameStepRef.current + 1) % 6;
-      const step = frameStepRef.current;
-      const dx = (((step % 3) - 1) * flicker.jitterPx).toFixed(2);
-      const dy = ((step < 3 ? -0.6 : 0.6) * flicker.jitterPx).toFixed(2);
-      svg.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
-    } else {
-      svg.style.transform = 'translate3d(0px, 0px, 0) scale(1.02)';
-    }
-  });
+    let lastScrollY = readScrollY();
+    let lastEventTs = performance.now();
+    let lastFrameTs = lastEventTs;
+    let smoothedVelocity = 0;
+    let rafId: number | null = null;
+
+    const stepDecay = (now: number) => {
+      const dt = Math.max(0, now - lastFrameTs);
+      lastFrameTs = now;
+      smoothedVelocity = decayScrollVelocity(smoothedVelocity, dt);
+      applyFlickerState(smoothedVelocity, false);
+
+      if (smoothedVelocity !== 0) {
+        rafId = window.requestAnimationFrame(stepDecay);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const handleScroll = () => {
+      const now = performance.now();
+      const currentY = readScrollY();
+      const instantVelocity = computeScrollYVelocity(lastScrollY, currentY, now - lastEventTs);
+      lastScrollY = currentY;
+      lastEventTs = now;
+
+      // Blend instantaneous scrollY velocity into a responsive cinema gate impulse
+      smoothedVelocity = smoothedVelocity * 0.35 + instantVelocity * 0.65;
+      applyFlickerState(smoothedVelocity, false);
+
+      if (rafId === null && smoothedVelocity !== 0) {
+        lastFrameTs = now;
+        rafId = window.requestAnimationFrame(stepDecay);
+      }
+    };
+
+    const scrollTarget: Window | HTMLElement = containerEl ?? window;
+    scrollTarget.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      scrollTarget.removeEventListener('scroll', handleScroll);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+  }, [isCalm, scrollContainerRef]);
 
   const baseState = computeFilmGrainFlicker(0, isCalm);
+  const baseCssVars = buildFlickerBoostCssVars(baseState);
 
   return (
     <div
@@ -551,40 +590,44 @@ export const FilmGrainOverlay: React.FC<FilmGrainOverlayProps> = ({
       data-testid="cinema-film-grain"
       data-grain-level={baseState.intensityLevel}
       data-grain-opacity={baseState.opacity.toFixed(4)}
-      style={{ '--cinema-flicker-boost': String(baseState.flickerBoost) } as React.CSSProperties}
-      className="pointer-events-none absolute inset-0 z-[3] overflow-hidden"
+      data-flicker-boost={baseCssVars['--flicker-boost']}
+      data-scroll-velocity="0"
+      style={baseCssVars as React.CSSProperties}
+      className="pointer-events-none absolute inset-0 z-[15]"
     >
-      <svg
-        ref={grainSvgRef}
-        className="h-full w-full will-change-[transform,opacity]"
-        style={{
-          opacity: baseState.opacity,
-          transform: 'translate3d(0px, 0px, 0) scale(1.02)',
-        }}
-        preserveAspectRatio="none"
-      >
-        <filter id={filterId}>
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.82"
-            numOctaves="3"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter={`url(#${filterId})`} />
-      </svg>
-
-      {/* Subtle velocity-modulated projector gate flicker veil */}
-      {!isCalm && (
-        <div
-          className="cinema-grain-flicker-veil pointer-events-none absolute inset-0 mix-blend-screen"
+      <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
+        <svg
+          ref={grainSvgRef}
+          className="cinema-grain-svg h-full w-full will-change-[transform,opacity]"
           style={{
-            background:
-              'radial-gradient(ellipse at 50% 30%, rgba(242, 232, 214, 0.24) 0%, transparent 66%)',
+            transform: 'translate3d(0px, 0px, 0) scale(1.02)',
           }}
-        />
-      )}
+          preserveAspectRatio="none"
+        >
+          <filter id={filterId}>
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.82"
+              numOctaves="3"
+              stitchTiles="stitch"
+            />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="100%" height="100%" filter={`url(#${filterId})`} />
+        </svg>
+
+        {/* Velocity-reactive 35mm projector gate flicker veil driven by --flicker-boost */}
+        {!isCalm && (
+          <div
+            data-testid="cinema-flicker-veil"
+            className="cinema-grain-flicker-veil pointer-events-none absolute inset-0 mix-blend-screen"
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 28%, rgba(245, 234, 214, 0.42) 0%, rgba(235, 218, 190, 0.14) 44%, transparent 74%)',
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 };

@@ -6,7 +6,10 @@ import {
   LAYAR_KISAH_SHUTTER_SPRING,
   PENDOPO_CANDLELIGHT_EASE,
   PENDOPO_CANDLELIGHT_SPRING,
+  buildFlickerBoostCssVars,
   computeFilmGrainFlicker,
+  computeScrollYVelocity,
+  decayScrollVelocity,
   evaluateCubicBezier,
   getPendopoCandlelightLayers,
   getStagedRevealTierSpec,
@@ -102,4 +105,30 @@ test('Pendopo Cahaya candlelight ambient layers use non-overlapping organic cade
     assert.ok(layer.minOpacity > 0 && layer.maxOpacity <= 0.55);
     assert.ok(layer.maxOpacity > layer.minOpacity);
   }
+});
+
+test('window.scrollY velocity calculation, decay, and --flicker-boost CSS variable injection behave deterministically', () => {
+  // 160px over 100ms => 1600 px/s
+  assert.equal(computeScrollYVelocity(100, 260, 100), 1600);
+  // Upward scroll returns negative symmetric velocity
+  assert.equal(computeScrollYVelocity(260, 100, 100), -1600);
+  // Guards against invalid/zero deltaMs and clamps bursts
+  assert.equal(computeScrollYVelocity(0, 120, 0), 0);
+  assert.equal(computeScrollYVelocity(Number.NaN, 120, 16), 0);
+  assert.equal(computeScrollYVelocity(0, 5000, 1), 6000);
+
+  // Exponential decay brings active velocity smoothly back down and snaps to 0 at rest
+  const afterStep = decayScrollVelocity(1600, 100);
+  assert.ok(afterStep > 0 && afterStep < 1600);
+  const settled = decayScrollVelocity(afterStep, 1200);
+  assert.equal(settled, 0);
+
+  // CSS custom properties reflect both idle and active scroll velocities cleanly
+  const idleVars = buildFlickerBoostCssVars(computeFilmGrainFlicker(0, false));
+  const fastVars = buildFlickerBoostCssVars(computeFilmGrainFlicker(1600, false));
+  assert.equal(idleVars['--flicker-boost'], '0.0000');
+  assert.equal(idleVars['--cinema-flicker-boost'], '0.0000');
+  assert.ok(Number(fastVars['--flicker-boost']) > 0.2);
+  assert.equal(fastVars['--flicker-boost'], fastVars['--cinema-flicker-boost']);
+  assert.ok(Number(fastVars['--grain-opacity']) > Number(idleVars['--grain-opacity']));
 });

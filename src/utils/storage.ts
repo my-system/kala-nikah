@@ -1,9 +1,12 @@
 import type {
+  AnimationTempo,
   BlockConfig,
   BlockType,
   CustomColorPalette,
   DomainMode,
+  DressCodeData,
   FontPairId,
+  GiftConfirmation,
   GuestItem,
   InvitationData,
   InvitationProject,
@@ -19,6 +22,7 @@ import {
   createDefaultInvitationData,
   createDefaultProject,
   DEFAULT_BLOCKS,
+  DEFAULT_GIFT_CONFIRMATIONS,
   DEFAULT_GUESTS,
   DEFAULT_WISHES,
 } from '../data/defaultInvitation';
@@ -28,8 +32,10 @@ export const CURRENT_SCHEMA_VERSION = 1;
 
 export const STORAGE_KEYS = {
   project: 'kalanikah_project_v1',
+  projectsList: 'kalanikah_projects_list_v1',
   guests: 'kalanikah_guests_v1',
   wishes: 'kalanikah_wishes_v1',
+  giftConfirmations: 'kalanikah_gifts_v1',
   session: 'kalanikah_session_v1',
   domainMode: 'kalanikah_domain_mode_v1',
   voucher: 'kalanikah_voucher_v1',
@@ -143,6 +149,7 @@ function safeParse<T>(raw: string | null): T | null {
 const VALID_BLOCK_IDS = new Set<BlockType>(DEFAULT_BLOCKS.map((b) => b.id));
 const VALID_TIERS = new Set<TierId>(['trial', 'basic', 'premium', 'exclusive']);
 const VALID_CROP_MODES = new Set<PhotoCropMode>(['auto_face', 'top', 'center']);
+const VALID_TEMPOS = new Set<AnimationTempo>(['cinematic', 'elegant', 'brisk']);
 
 function resolveValidThemeId(rawThemeId: unknown): ThemeId {
   if (
@@ -241,6 +248,22 @@ export function normalizeInvitationData(raw: unknown): InvitationData {
         : defaults.musicTrackId,
     musicEnabled:
       typeof source.musicEnabled === 'boolean' ? source.musicEnabled : defaults.musicEnabled,
+    customAudioDataUrl:
+      typeof source.customAudioDataUrl === 'string' && source.customAudioDataUrl.trim()
+        ? source.customAudioDataUrl
+        : null,
+    customAudioName:
+      typeof source.customAudioName === 'string' && source.customAudioName.trim()
+        ? source.customAudioName
+        : null,
+    animationTempo:
+      typeof source.animationTempo === 'string' &&
+      VALID_TEMPOS.has(source.animationTempo as AnimationTempo)
+        ? (source.animationTempo as AnimationTempo)
+        : defaults.animationTempo,
+    staggerEnabled:
+      typeof source.staggerEnabled === 'boolean' ? source.staggerEnabled : defaults.staggerEnabled,
+    language: source.language === 'en' ? 'en' : 'id',
     hideCouplePhotos:
       typeof source.hideCouplePhotos === 'boolean'
         ? source.hideCouplePhotos
@@ -251,6 +274,25 @@ export function normalizeInvitationData(raw: unknown): InvitationData {
       groom: normalizeCropMode(rawFraming.groom, defaults.photoFraming?.groom ?? 'auto_face'),
       bride: normalizeCropMode(rawFraming.bride, defaults.photoFraming?.bride ?? 'auto_face'),
     },
+    dressCode: isRecord(source.dressCode)
+      ? ({
+          enabled:
+            typeof source.dressCode.enabled === 'boolean'
+              ? source.dressCode.enabled
+              : (defaults.dressCode?.enabled ?? true),
+          title:
+            typeof source.dressCode.title === 'string' && source.dressCode.title.trim()
+              ? source.dressCode.title
+              : (defaults.dressCode?.title ?? 'Panduan Busana (Dress Code)'),
+          note:
+            typeof source.dressCode.note === 'string'
+              ? source.dressCode.note
+              : (defaults.dressCode?.note ?? ''),
+          swatches: Array.isArray(source.dressCode.swatches)
+            ? source.dressCode.swatches
+            : (defaults.dressCode?.swatches ?? []),
+        } as DressCodeData)
+      : defaults.dressCode,
     whatsappTemplate:
       typeof source.whatsappTemplate === 'string'
         ? source.whatsappTemplate
@@ -340,6 +382,100 @@ export function saveProject(
   return adapter.setItem(STORAGE_KEYS.project, JSON.stringify(project));
 }
 
+export function normalizeProjectRecord(stored: unknown): InvitationProject | null {
+  if (!isRecord(stored) || !isRecord(stored.draftJson)) return null;
+  const normalizedDraft = normalizeInvitationData(stored.draftJson);
+  const normalizedPublished = isRecord(stored.publishedJson)
+    ? normalizeInvitationData(stored.publishedJson)
+    : null;
+  const defaults = createDefaultProject(normalizedDraft.themeId);
+
+  const tier =
+    typeof stored.tier === 'string' && VALID_TIERS.has(stored.tier as TierId)
+      ? (stored.tier as TierId)
+      : defaults.tier;
+  const status = stored.status === 'published' ? 'published' : 'draft';
+
+  return {
+    id: typeof stored.id === 'string' && stored.id.trim() ? stored.id : defaults.id,
+    slug: typeof stored.slug === 'string' && stored.slug.trim() ? stored.slug : defaults.slug,
+    tier,
+    status,
+    publishedVersion:
+      typeof stored.publishedVersion === 'number' && Number.isFinite(stored.publishedVersion)
+        ? stored.publishedVersion
+        : defaults.publishedVersion,
+    publishedAt: typeof stored.publishedAt === 'string' ? stored.publishedAt : null,
+    updatedAt:
+      typeof stored.updatedAt === 'string' && stored.updatedAt.trim()
+        ? stored.updatedAt
+        : defaults.updatedAt,
+    ownerUid: typeof stored.ownerUid === 'string' ? stored.ownerUid : null,
+    cloudSyncedAt: typeof stored.cloudSyncedAt === 'string' ? stored.cloudSyncedAt : null,
+    draftJson: normalizedDraft,
+    publishedJson: normalizedPublished,
+  };
+}
+
+export function loadProjectList(
+  activeProject?: InvitationProject,
+  adapter: StorageAdapter = storageAdapter
+): InvitationProject[] {
+  const stored = safeParse<unknown[]>(adapter.getItem(STORAGE_KEYS.projectsList));
+  const list: InvitationProject[] = [];
+  const seenIds = new Set<string>();
+
+  if (Array.isArray(stored)) {
+    for (const item of stored) {
+      const normalized = normalizeProjectRecord(item);
+      if (normalized && !seenIds.has(normalized.id)) {
+        seenIds.add(normalized.id);
+        list.push(normalized);
+      }
+    }
+  }
+
+  if (activeProject && !seenIds.has(activeProject.id)) {
+    list.unshift(activeProject);
+  } else if (list.length === 0) {
+    list.push(loadProject(adapter));
+  }
+
+  return list;
+}
+
+export function saveProjectList(
+  projects: InvitationProject[],
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  // Cap local multi-project list to 12 most recently updated projects to protect localStorage quota
+  const trimmed = [...projects]
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    .slice(0, 12);
+  return adapter.setItem(STORAGE_KEYS.projectsList, JSON.stringify(trimmed));
+}
+
+export function upsertProjectInList(
+  projects: InvitationProject[],
+  project: InvitationProject
+): InvitationProject[] {
+  const exists = projects.some((p) => p.id === project.id || p.slug === project.slug);
+  if (exists) {
+    return projects.map((p) =>
+      p.id === project.id || p.slug === project.slug ? project : p
+    );
+  }
+  return [project, ...projects];
+}
+
+export function deleteProjectFromList(
+  projects: InvitationProject[],
+  projectId: string
+): InvitationProject[] {
+  const remaining = projects.filter((p) => p.id !== projectId);
+  return remaining.length > 0 ? remaining : [createDefaultProject()];
+}
+
 export function loadGuests(adapter: StorageAdapter = storageAdapter): GuestItem[] {
   const stored = safeParse<GuestItem[]>(adapter.getItem(STORAGE_KEYS.guests));
   if (Array.isArray(stored)) return stored;
@@ -401,4 +537,19 @@ export function saveVoucherLead(
   adapter: StorageAdapter = storageAdapter
 ): StorageResult {
   return adapter.setItem(STORAGE_KEYS.voucher, JSON.stringify(lead));
+}
+
+export function loadGiftConfirmations(
+  adapter: StorageAdapter = storageAdapter
+): GiftConfirmation[] {
+  const stored = safeParse<GiftConfirmation[]>(adapter.getItem(STORAGE_KEYS.giftConfirmations));
+  if (Array.isArray(stored)) return stored;
+  return DEFAULT_GIFT_CONFIRMATIONS;
+}
+
+export function saveGiftConfirmations(
+  confirmations: GiftConfirmation[],
+  adapter: StorageAdapter = storageAdapter
+): StorageResult {
+  return adapter.setItem(STORAGE_KEYS.giftConfirmations, JSON.stringify(confirmations));
 }

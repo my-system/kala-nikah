@@ -250,8 +250,58 @@ export function getStagedRevealTierSpec(
 }
 
 /**
+ * Computes instantaneous vertical scroll velocity (`px/s`) from successive `window.scrollY`
+ * (or container `scrollTop`) samples, guarding against sub-frame timestamp bursts and non-finite inputs.
+ */
+export function computeScrollYVelocity(
+  prevScrollY: number,
+  nextScrollY: number,
+  deltaMs: number
+): number {
+  if (
+    !Number.isFinite(prevScrollY) ||
+    !Number.isFinite(nextScrollY) ||
+    !Number.isFinite(deltaMs) ||
+    deltaMs <= 0
+  ) {
+    return 0;
+  }
+
+  const deltaY = nextScrollY - prevScrollY;
+  if (deltaY === 0) {
+    return 0;
+  }
+
+  // Clamp deltaMs to >= 8ms (~120Hz) to prevent micro-burst division spikes on rapid wheel events
+  const safeDeltaMs = Math.max(8, deltaMs);
+  const rawVelocity = (deltaY / safeDeltaMs) * 1000;
+  return Math.max(-6000, Math.min(6000, rawVelocity));
+}
+
+/**
+ * Exponentially decays scroll velocity (`px/s`) toward rest when scrolling pauses,
+ * snapping cleanly to `0` below perceptible motion so rAF loops can idle at zero CPU.
+ */
+export function decayScrollVelocity(
+  currentVelocityPxPerSec: number,
+  deltaMs: number,
+  decayPerSecond = 7.5
+): number {
+  if (!Number.isFinite(currentVelocityPxPerSec) || currentVelocityPxPerSec === 0) {
+    return 0;
+  }
+  if (!Number.isFinite(deltaMs) || deltaMs <= 0) {
+    return currentVelocityPxPerSec;
+  }
+
+  const factor = Math.exp(-Math.max(0.5, decayPerSecond) * (deltaMs / 1000));
+  const next = currentVelocityPxPerSec * factor;
+  return Math.abs(next) < 8 ? 0 : next;
+}
+
+/**
  * Pure progressive 35mm film grain flicker math driven by scroll velocity (`px/s`).
- * Smoothly ramps opacity, projector flicker amplitude, and micro frame jitter as the guest scrolls,
+ * Smoothly ramps opacity, projector flicker boost, and micro frame jitter as the guest scrolls,
  * then settles back to a calm analog baseline when scroll stops.
  */
 export function computeFilmGrainFlicker(
@@ -277,7 +327,7 @@ export function computeFilmGrainFlicker(
   const baseOpacity = 0.042;
   const maxExtraOpacity = 0.118; // ceiling 0.16 at peak velocity (tactile, never obscures legibility)
   const opacity = Number((baseOpacity + easedResponse * maxExtraOpacity).toFixed(4));
-  const flickerBoost = Number((easedResponse * 0.048).toFixed(4));
+  const flickerBoost = Number((easedResponse * 0.28).toFixed(4));
   const jitterPx = Number((easedResponse * 4.5).toFixed(2));
 
   let intensityLevel: FilmGrainIntensityLevel = 'idle';
@@ -295,6 +345,20 @@ export function computeFilmGrainFlicker(
     jitterPx,
     normalizedVelocity: Number(u.toFixed(4)),
     intensityLevel,
+  };
+}
+
+/**
+ * Builds the CSS custom property map injected onto the 35mm film grain overlay element.
+ */
+export function buildFlickerBoostCssVars(
+  flicker: FilmGrainFlickerState
+): Record<'--flicker-boost' | '--cinema-flicker-boost' | '--grain-opacity', string> {
+  const boostStr = flicker.flickerBoost.toFixed(4);
+  return {
+    '--flicker-boost': boostStr,
+    '--cinema-flicker-boost': boostStr,
+    '--grain-opacity': flicker.opacity.toFixed(4),
   };
 }
 

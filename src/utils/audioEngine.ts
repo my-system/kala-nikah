@@ -33,6 +33,30 @@ const TRACKS: Record<MusicTrackId, TrackSpec> = {
     waveform: 'sine',
     harmonicRatio: 2,
   },
+  // Sundanese Pelog Degung plucked kecapi melody
+  'kecapi-sunda': {
+    tempoMs: 560,
+    notes: [587.33, 523.25, 440.0, 349.23, 392.0, 440.0, 523.25, 587.33, 698.46, 587.33, 523.25, 440.0, 392.0, 349.23, 440.0, 523.25],
+    bass: [174.61, 174.61, 196.0, 196.0, 146.83, 146.83, 174.61, 174.61],
+    waveform: 'triangle',
+    harmonicRatio: 2.01,
+  },
+  // Balinese Rindik bamboo interlocking pentatonic cadence
+  'rindik-bali': {
+    tempoMs: 440,
+    notes: [440.0, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0, 587.33, 659.25, 880.0, 783.99, 659.25, 587.33, 440.0],
+    bass: [220.0, 220.0, 196.0, 196.0, 146.83, 146.83, 220.0, 220.0],
+    waveform: 'sine',
+    harmonicRatio: 2.98,
+  },
+  // Minangkabau Talempong warm rhythmic bronze chime cadence
+  'talempong-minang': {
+    tempoMs: 500,
+    notes: [392.0, 440.0, 523.25, 587.33, 659.25, 587.33, 523.25, 440.0, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 392.0],
+    bass: [196.0, 196.0, 146.83, 146.83, 130.81, 130.81, 196.0, 196.0],
+    waveform: 'triangle',
+    harmonicRatio: 2.52,
+  },
 };
 
 export type AudioStateListener = (isPlaying: boolean) => void;
@@ -46,12 +70,33 @@ export class WeddingAudioEngine {
   private pausedByVisibility = false;
   private visibilityListenersBound = false;
   private trackId: MusicTrackId = 'piano-senja';
+  private customAudioUrl: string | null = null;
+  private htmlAudio: HTMLAudioElement | null = null;
   private listeners = new Set<AudioStateListener>();
   private contextFactory?: () => AudioContext | null;
 
   constructor(contextFactory?: () => AudioContext | null) {
     this.contextFactory = contextFactory;
     this.ensureVisibilityListeners();
+  }
+
+  public setCustomAudioUrl(url: string | null) {
+    const normalized = url && url.trim() ? url.trim() : null;
+    if (this.customAudioUrl === normalized) return;
+    this.customAudioUrl = normalized;
+    if (this.htmlAudio) {
+      try {
+        this.htmlAudio.pause();
+        this.htmlAudio.src = '';
+      } catch {
+        // ignore cleanup error
+      }
+      this.htmlAudio = null;
+    }
+    if (this.playing) {
+      this.stop();
+      this.start(this.trackId);
+    }
   }
 
   private ensureVisibilityListeners() {
@@ -123,6 +168,14 @@ export class WeddingAudioEngine {
     this.playing = false;
     this.clearScheduler();
 
+    if (this.htmlAudio) {
+      try {
+        this.htmlAudio.pause();
+      } catch {
+        // Ignore pause error
+      }
+    }
+
     if (this.ctx) {
       try {
         const suspendResult = this.ctx.suspend();
@@ -140,6 +193,21 @@ export class WeddingAudioEngine {
   private resumeFromVisibility() {
     if (!this.pausedByVisibility) return;
     this.pausedByVisibility = false;
+
+    if (this.customAudioUrl && this.htmlAudio) {
+      try {
+        const playRes = this.htmlAudio.play();
+        if (playRes && typeof playRes.catch === 'function') {
+          playRes.catch(() => this.stop());
+        }
+        this.playing = true;
+        this.notifyListeners();
+        return;
+      } catch {
+        this.stop();
+        return;
+      }
+    }
 
     const ctx = this.ensureContext();
     if (!ctx) {
@@ -264,10 +332,44 @@ export class WeddingAudioEngine {
   }
 
   /**
-   * Starts the synthesized ambient melody synchronously inside a user click gesture.
+   * Starts either a custom uploaded MP3 or the synthesized regional melody
+   * synchronously inside a user click gesture.
    */
-  public start(trackId: MusicTrackId = this.trackId): boolean {
+  public start(trackId: MusicTrackId = this.trackId, customAudioUrl?: string | null): boolean {
     this.ensureVisibilityListeners();
+    if (customAudioUrl !== undefined) {
+      this.customAudioUrl = customAudioUrl && customAudioUrl.trim() ? customAudioUrl.trim() : null;
+    }
+
+    this.trackId = trackId;
+    this.pausedByVisibility = false;
+
+    if (this.customAudioUrl && typeof Audio !== 'undefined') {
+      try {
+        this.clearScheduler();
+        if (!this.htmlAudio || this.htmlAudio.src !== this.customAudioUrl) {
+          if (this.htmlAudio) {
+            this.htmlAudio.pause();
+          }
+          this.htmlAudio = new Audio(this.customAudioUrl);
+          this.htmlAudio.loop = true;
+          this.htmlAudio.volume = 0.55;
+        }
+        const playResult = this.htmlAudio.play();
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch(() => {
+            // Fall back silently if custom file blocked
+            this.stop();
+          });
+        }
+        this.playing = true;
+        this.notifyListeners();
+        return true;
+      } catch {
+        // Fall through to Web Audio synthesis if HTMLAudio fails
+      }
+    }
+
     const ctx = this.ensureContext();
     if (!ctx) {
       this.pausedByVisibility = false;
@@ -278,9 +380,6 @@ export class WeddingAudioEngine {
       }
       return false;
     }
-
-    this.trackId = trackId;
-    this.pausedByVisibility = false;
 
     try {
       if (ctx.state === 'suspended') {
@@ -306,6 +405,13 @@ export class WeddingAudioEngine {
     this.pausedByVisibility = false;
     this.playing = false;
     this.clearScheduler();
+    if (this.htmlAudio) {
+      try {
+        this.htmlAudio.pause();
+      } catch {
+        // Ignore HTMLAudio pause errors
+      }
+    }
     if (this.ctx && this.ctx.state === 'running') {
       try {
         const suspendPromise = this.ctx.suspend();

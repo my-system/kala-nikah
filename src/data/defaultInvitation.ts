@@ -1,5 +1,6 @@
 import type {
   BlockConfig,
+  GiftConfirmation,
   GuestItem,
   InvitationData,
   InvitationProject,
@@ -7,6 +8,7 @@ import type {
   ThemeId,
 } from '../types/invitation';
 import { ASSET_IMAGES, THEME_MANIFESTS } from './themes';
+import { generateGuestQrToken } from '../utils/qrCheckIn';
 
 export const DEFAULT_BLOCKS: BlockConfig[] = [
   { id: 'cover', label: 'Sampul & Pembuka', description: 'Salam, nama pasangan, foto sampul & tombol buka', visible: true },
@@ -45,12 +47,28 @@ export function createDefaultInvitationData(themeId: ThemeId = 'minimalis-japand
     fontPairId: manifest.defaultFontPairId,
     musicTrackId: manifest.defaultMusicTrackId,
     musicEnabled: true,
+    customAudioDataUrl: null,
+    customAudioName: null,
+    animationTempo: 'cinematic',
+    staggerEnabled: true,
+    language: 'id',
     hideCouplePhotos: manifest.hidePhotosByDefault,
     ecoMode3d: false,
     photoFraming: {
       cover: 'auto_face',
       groom: 'auto_face',
       bride: 'auto_face',
+    },
+    dressCode: {
+      enabled: true,
+      title: 'Panduan Busana (Dress Code)',
+      note: 'Nuansa hangat & elegan — batik, kebaya, atau busana formal bernuansa warna berikut sangat dianjurkan.',
+      swatches: [
+        { id: 'dc-1', label: 'Gading Linen', hex: '#F3ECE0' },
+        { id: 'dc-2', label: 'Hijau Sage', hex: '#4C6B5B' },
+        { id: 'dc-3', label: 'Emas Sampanye', hex: '#C8A563' },
+        { id: 'dc-4', label: 'Cokelat Sogan', hex: '#5E4232' },
+      ],
     },
     whatsappTemplate:
       "Assalamu'alaikum Wr. Wb.\n\nKepada Yth. Bapak/Ibu/Saudara/i [Nama Tamu],\n\nTanpa mengurangi rasa hormat, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:\n\n*Bagas & Nadin*\nSabtu, 19 Desember 2026 · Plataran Menteng, Jakarta\n\nInformasi lengkap & peta lokasi tersedia di tautan resmi berikut:\n[Link Undangan]\n\nMerupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.",
@@ -192,10 +210,61 @@ export function createDefaultProject(themeId: ThemeId = 'minimalis-japandi'): In
 }
 
 export const DEFAULT_GUESTS: GuestItem[] = [
-  { id: 'gst-1', name: 'Bapak Irwan & Keluarga', group: 'Keluarga Besar', phone: '6281234567890', sent: true },
-  { id: 'gst-2', name: 'Raka Pratama', group: 'Sahabat Kuliah', phone: '6281398765432', sent: false },
-  { id: 'gst-3', name: 'Aulia Rahmawati', group: 'Rekan Kantor', phone: '6285711223344', sent: false },
-  { id: 'gst-4', name: 'Ibu Hj. Siti Aminah', group: 'Tamu VIP', phone: '6281188776655', sent: true },
+  {
+    id: 'gst-1',
+    name: 'Bapak Irwan & Keluarga',
+    group: 'Keluarga Besar',
+    phone: '6281234567890',
+    sent: true,
+    qrToken: generateGuestQrToken('bagas-nadin', 'Bapak Irwan & Keluarga'),
+    checkedInAt: null,
+    tableLabel: 'Meja Keluarga A',
+    isVip: true,
+  },
+  {
+    id: 'gst-2',
+    name: 'Raka Pratama',
+    group: 'Sahabat Kuliah',
+    phone: '6281398765432',
+    sent: false,
+    qrToken: generateGuestQrToken('bagas-nadin', 'Raka Pratama'),
+    checkedInAt: null,
+    tableLabel: 'Meja Sahabat 04',
+    isVip: false,
+  },
+  {
+    id: 'gst-3',
+    name: 'Aulia Rahmawati',
+    group: 'Rekan Kantor',
+    phone: '6285711223344',
+    sent: false,
+    qrToken: generateGuestQrToken('bagas-nadin', 'Aulia Rahmawati'),
+    checkedInAt: null,
+    tableLabel: 'Meja Rekan 02',
+    isVip: false,
+  },
+  {
+    id: 'gst-4',
+    name: 'Ibu Hj. Siti Aminah',
+    group: 'Tamu VIP',
+    phone: '6281188776655',
+    sent: true,
+    qrToken: generateGuestQrToken('bagas-nadin', 'Ibu Hj. Siti Aminah'),
+    checkedInAt: null,
+    tableLabel: 'Meja VIP 01',
+    isVip: true,
+  },
+];
+
+export const DEFAULT_GIFT_CONFIRMATIONS: GiftConfirmation[] = [
+  {
+    id: 'gift-1',
+    senderName: 'Raka Pratama',
+    bankOrMethod: 'BCA',
+    amount: 'Rp 500.000',
+    message: 'Tanda kasih untuk hari bahagia Bagas & Nadin. Semoga langgeng selalu!',
+    createdAt: '2026-12-01T10:20:00.000Z',
+  },
 ];
 
 export const DEFAULT_WISHES: RsvpWish[] = [
@@ -204,6 +273,7 @@ export const DEFAULT_WISHES: RsvpWish[] = [
     guestName: 'Raka Pratama',
     attendance: 'hadir',
     guestCount: 2,
+    sessionChoice: 'keduanya',
     message: 'Selamat menempuh hidup baru Bagas & Nadin! Semoga selalu rukun, penuh berkah, dan bahagia hingga menua bersama.',
     createdAt: '2026-11-28T09:15:00.000Z',
     hidden: false,
@@ -213,6 +283,7 @@ export const DEFAULT_WISHES: RsvpWish[] = [
     guestName: 'Aulia Rahmawati',
     attendance: 'hadir',
     guestCount: 1,
+    sessionChoice: 'resepsi',
     message: 'MasyaAllah akhirnya hari bahagia tiba. InsyaAllah hadir di akad dan resepsi. Lancar sampai hari H ya!',
     createdAt: '2026-11-29T14:40:00.000Z',
     hidden: false,
@@ -222,6 +293,7 @@ export const DEFAULT_WISHES: RsvpWish[] = [
     guestName: 'Dimas Aditya',
     attendance: 'tidak_hadir',
     guestCount: 0,
+    sessionChoice: 'akad',
     message: 'Mohon maaf belum bisa hadir langsung karena tugas luar kota, tapi doa terbaik selalu menyertai kalian berdua.',
     createdAt: '2026-11-30T07:22:00.000Z',
     hidden: false,

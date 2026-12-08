@@ -108,3 +108,72 @@ export async function downscaleImageFilesSequential(
   );
 }
 
+/**
+ * Re-compresses an existing `data:image/...` string to stay under a target byte budget
+ * so user-uploaded cover, couple portraits, and gallery photos sync reliably to Firestore
+ * without exceeding Firestore's 1MB document limit.
+ */
+export async function compressDataUrlForCloud(
+  dataUrl: string,
+  maxDimension = 640,
+  maxChars = 65_000
+): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+    return dataUrl;
+  }
+  if (dataUrl.length <= maxChars) {
+    return dataUrl;
+  }
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return dataUrl;
+  }
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Gagal membaca gambar untuk kompresi cloud.'));
+      el.src = dataUrl;
+    });
+
+    const naturalW = img.naturalWidth || img.width;
+    const naturalH = img.naturalHeight || img.height;
+
+    const qualitySteps = [0.68, 0.56, 0.45, 0.36];
+    let currentDim = maxDimension;
+    let bestOutput = dataUrl;
+
+    for (const quality of qualitySteps) {
+      const scale = Math.min(1, currentDim / Math.max(naturalW, naturalH, 1));
+      const targetW = Math.max(1, Math.round(naturalW * scale));
+      const targetH = Math.max(1, Math.round(naturalH * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) break;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const candidate = canvas.toDataURL('image/jpeg', quality);
+      ctx.clearRect(0, 0, targetW, targetH);
+      canvas.width = 1;
+      canvas.height = 1;
+
+      bestOutput = candidate;
+      if (candidate.length <= maxChars) {
+        return candidate;
+      }
+      currentDim = Math.round(currentDim * 0.8);
+    }
+
+    return bestOutput;
+  } catch {
+    return dataUrl;
+  }
+}
+
+

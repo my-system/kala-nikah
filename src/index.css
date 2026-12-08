@@ -1137,24 +1137,29 @@
   will-change: transform, opacity;
 }
 
-/* Layar Kisah velocity-reactive 35mm film grain subtle projector micro-flicker */
+/* Layar Kisah velocity-reactive 35mm film grain & projector micro-flicker driven by --flicker-boost */
 @keyframes cinemaGrainMicroFlicker {
   0% {
-    opacity: calc(var(--cinema-flicker-boost, 0) * 0.45);
+    opacity: calc(var(--flicker-boost, var(--cinema-flicker-boost, 0)) * 0.42);
   }
   33% {
-    opacity: calc(var(--cinema-flicker-boost, 0) * 1);
+    opacity: calc(var(--flicker-boost, var(--cinema-flicker-boost, 0)) * 1);
   }
   66% {
-    opacity: calc(var(--cinema-flicker-boost, 0) * 0.65);
+    opacity: calc(var(--flicker-boost, var(--cinema-flicker-boost, 0)) * 0.62);
   }
   100% {
-    opacity: calc(var(--cinema-flicker-boost, 0) * 0.85);
+    opacity: calc(var(--flicker-boost, var(--cinema-flicker-boost, 0)) * 0.88);
   }
 }
 
+.cinema-grain-svg {
+  opacity: var(--grain-opacity, calc(0.042 + var(--flicker-boost, 0) * 0.42));
+  transition: opacity 90ms linear;
+}
+
 .cinema-grain-flicker-veil {
-  animation: cinemaGrainMicroFlicker 0.18s steps(3, end) infinite;
+  animation: cinemaGrainMicroFlicker 0.16s steps(3, end) infinite;
   will-change: opacity;
 }
 
@@ -1233,6 +1238,63 @@
   will-change: auto;
 }
 
+/* Bali Kamboja & Sunda Melati GPU-composited drifting petals */
+@keyframes baliKambojaDrift {
+  0% {
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.72;
+  }
+  52% {
+    transform: translate3d(18px, 46vh, 0) rotate(140deg);
+    opacity: 0.62;
+  }
+  88% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-14px, 96vh, 0) rotate(290deg);
+    opacity: 0;
+  }
+}
+
+@keyframes sundaMelatiDrift {
+  0% {
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(-16px, 44vh, 0) rotate(-110deg);
+    opacity: 0.64;
+  }
+  85% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(14px, 94vh, 0) rotate(185deg);
+    opacity: 0;
+  }
+}
+
+.bali-kamboja-petal {
+  animation-name: baliKambojaDrift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.sunda-melati-petal {
+  animation-name: sundaMelatiDrift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-calm,
   .animate-gate-left,
@@ -1259,6 +1321,8 @@
   .cinema-sprocket-scroll,
   .cinema-aperture-flicker,
   .cinema-grain-flicker-veil,
+  .bali-kamboja-petal,
+  .sunda-melati-petal,
   .fm-stagger-item,
   .fm-stagger-container.fm-stagger-auto-children > * {
     animation: none !important;
@@ -1272,7 +1336,9 @@
   }
 
   .cinematic-gold-dust,
-  .pendopo-candlelight-backdrop {
+  .pendopo-candlelight-backdrop,
+  .bali-kamboja-petal,
+  .sunda-melati-petal {
     display: none !important;
   }
 

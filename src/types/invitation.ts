@@ -14,7 +14,15 @@ export type ThemeId =
 
 export type ThemeCategory = 'adat' | 'modern' | 'islami' | 'royal';
 
-export type CinematicProfile = 'none' | 'royal-gate' | 'editorial-cinema' | 'minang-diorama';
+export type CinematicProfile =
+  | 'none'
+  | 'royal-gate'
+  | 'editorial-cinema'
+  | 'minang-diorama'
+  | 'bali-candi-gate'
+  | 'sunda-melati-veil';
+
+export type AnimationTempo = 'cinematic' | 'elegant' | 'brisk';
 
 export type FontPairId =
   | 'editorial-serif'
@@ -22,7 +30,13 @@ export type FontPairId =
   | 'syari-serif'
   | 'romantic-script';
 
-export type MusicTrackId = 'piano-senja' | 'gamelan-lembut' | 'dawai-akustik';
+export type MusicTrackId =
+  | 'piano-senja'
+  | 'gamelan-lembut'
+  | 'dawai-akustik'
+  | 'kecapi-sunda'
+  | 'rindik-bali'
+  | 'talempong-minang';
 
 export type PhotoCropMode = 'auto_face' | 'top' | 'center';
 
@@ -42,6 +56,10 @@ export type AppRoute = 'landing' | 'onboarding' | 'editor' | 'preview';
 export type DomainMode = 'trial' | 'paid';
 
 export type AttendanceStatus = 'hadir' | 'ragu' | 'tidak_hadir';
+
+export type InvitationLanguage = 'id' | 'en';
+
+export type RsvpSessionChoice = 'akad' | 'resepsi' | 'keduanya';
 
 export interface CustomColorPalette {
   name: string;
@@ -109,6 +127,19 @@ export interface EventScheduleData {
   sessions: EventSession[];
 }
 
+export interface DressCodeSwatch {
+  id: string;
+  label: string;
+  hex: string;
+}
+
+export interface DressCodeData {
+  enabled: boolean;
+  title: string;
+  note: string;
+  swatches: DressCodeSwatch[];
+}
+
 export interface GalleryPhoto {
   id: string;
   url: string;
@@ -147,6 +178,15 @@ export interface DigitalEnvelopeData {
   giftAddress: string;
 }
 
+export interface GiftConfirmation {
+  id: string;
+  senderName: string;
+  bankOrMethod: string;
+  amount: string;
+  message: string;
+  createdAt: string;
+}
+
 export interface RsvpWishesData {
   sectionTitle: string;
   subtitle: string;
@@ -162,9 +202,15 @@ export interface InvitationData {
   fontPairId: FontPairId;
   musicTrackId: MusicTrackId;
   musicEnabled: boolean;
+  customAudioDataUrl?: string | null;
+  customAudioName?: string | null;
+  animationTempo?: AnimationTempo;
+  staggerEnabled?: boolean;
+  language?: InvitationLanguage;
   hideCouplePhotos: boolean;
   ecoMode3d?: boolean;
   photoFraming?: PhotoFramingConfig;
+  dressCode?: DressCodeData;
   whatsappTemplate: string;
   blocks: BlockConfig[];
   cover: CoverBlockData;
@@ -184,6 +230,8 @@ export interface InvitationProject {
   publishedVersion: number;
   publishedAt: string | null;
   updatedAt: string;
+  ownerUid?: string | null;
+  cloudSyncedAt?: string | null;
   draftJson: InvitationData;
   publishedJson: InvitationData | null;
 }
@@ -194,7 +242,10 @@ export interface GuestItem {
   group: string;
   phone: string;
   sent: boolean;
+  qrToken?: string;
   checkedInAt?: string | null;
+  tableLabel?: string;
+  isVip?: boolean;
 }
 
 export interface RsvpWish {
@@ -202,15 +253,19 @@ export interface RsvpWish {
   guestName: string;
   attendance: AttendanceStatus;
   guestCount: number;
+  sessionChoice?: RsvpSessionChoice;
   message: string;
   createdAt: string;
   hidden: boolean;
 }
 
 export interface UserSession {
+  uid?: string;
   email: string;
   name: string;
   avatarInitials: string;
+  photoUrl?: string | null;
+  authProvider?: 'google' | 'local';
   signedInAt: string;
 }
 

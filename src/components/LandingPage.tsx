@@ -16,6 +16,7 @@ import { createDefaultInvitationData } from '../data/defaultInvitation';
 import { calculateInvitationSavings, formatRupiah } from '../utils/colorMatcher';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { PendopoGununganEmblem } from './renderer/CinematicStage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LandingPageProps {
   hasSavedDraft: boolean;
@@ -190,7 +191,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
+            <PWAInstallButton compact />
             <button
               type="button"
               onClick={() => (hasSavedDraft ? onOpenStudio() : onStartOnboarding(sandboxTheme))}

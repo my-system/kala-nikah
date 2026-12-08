@@ -3,37 +3,56 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BarChart3,
+  Camera,
   Check,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
   Copy,
   Cpu,
   CreditCard,
+  Crown,
   Download,
   Eye,
   EyeOff,
+  FileText,
+  FolderKanban,
+  Gift,
   Globe,
+  Image as ImageIcon,
+  Languages,
   Layers,
+  LogIn,
+  LogOut,
   MessageCircle,
+  MonitorPlay,
   Music,
   Palette,
   Play,
   Plus,
   QrCode,
   Redo2,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
+  Sliders,
   SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
   Undo2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
 import type {
+  AnimationTempo,
   BlockType,
   CustomColorPalette,
   DomainMode,
+  GiftConfirmation,
   GuestItem,
   InvitationData,
   InvitationProject,
@@ -63,21 +82,43 @@ import {
   undoHistory,
 } from '../../utils/validators';
 import { weddingAudio } from '../../utils/audioEngine';
+import { findGuestForCheckIn, generateGuestQrToken } from '../../utils/qrCheckIn';
+import { buildPublicShareUrl } from '../../utils/cloudSync';
+import { buildCommitteeReportHtml, computeWeddingAnalytics } from '../../utils/analytics';
 import { InvitationRenderer } from '../renderer/InvitationRenderer';
 import { BlockEditorForm } from '../blocks/BlockEditorForm';
 import { AiConciergeModal, type AiTarget } from './AiConciergeModal';
 import { AiThemeMatcherModal } from './AiThemeMatcherModal';
 import { BillingQrisModal } from './BillingQrisModal';
+import { ReceptionScannerModal } from './ReceptionScannerModal';
+import { VipWelcomeScreen } from './VipWelcomeScreen';
+import { SaveTheDateModal } from './SaveTheDateModal';
+import { WaBroadcastQueueModal } from './WaBroadcastQueueModal';
+import { ProjectsDashboardModal } from './ProjectsDashboardModal';
+import { PWAInstallButton } from '../PWAInstallButton';
 
 type EditorTab = 'konten' | 'tema' | 'tamu' | 'terbitkan';
 
 interface StudioEditorProps {
   project: InvitationProject;
+  projects: InvitationProject[];
   guests: GuestItem[];
   wishes: RsvpWish[];
+  giftConfirmations: GiftConfirmation[];
   session: UserSession | null;
   domainMode: DomainMode;
   voucherLead: VoucherLead | null;
+  cloudAuthReady: boolean;
+  isCloudSignedIn: boolean;
+  cloudSyncing: boolean;
+  onGoogleSignIn: () => Promise<void>;
+  onGoogleSignOut: () => Promise<void>;
+  onSyncCloudNow: (publish: boolean) => Promise<void>;
+  onSelectProject: (project: InvitationProject) => void;
+  onCreateProject: (project: InvitationProject) => void;
+  onDuplicateProject: (project: InvitationProject) => void;
+  onDeleteProject: (projectId: string) => void;
+  onSyncProjectsFromCloud: () => Promise<number>;
   onChangeDomainMode: (mode: DomainMode) => void;
   onUpdateDraft: (nextDraft: InvitationData, nextSlug?: string) => void;
   onPublishProject: () => void;
@@ -85,6 +126,7 @@ interface StudioEditorProps {
   onUpdateGuests: (next: GuestItem[]) => void;
   onToggleWishHidden: (wishId: string) => void;
   onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }) => void;
+  onSubmitGiftConfirmation: (confirmation: Omit<GiftConfirmation, 'id' | 'createdAt'>) => void;
   onOpenGuestPreview: () => void;
   onBackToLanding: () => void;
   onNotify: (message: string, variant?: 'success' | 'warning') => void;
@@ -92,11 +134,24 @@ interface StudioEditorProps {
 
 export const StudioEditor: React.FC<StudioEditorProps> = ({
   project,
+  projects,
   guests,
   wishes,
+  giftConfirmations,
   session,
   domainMode,
   voucherLead,
+  cloudAuthReady,
+  isCloudSignedIn,
+  cloudSyncing,
+  onGoogleSignIn,
+  onGoogleSignOut,
+  onSyncCloudNow,
+  onSelectProject,
+  onCreateProject,
+  onDuplicateProject,
+  onDeleteProject,
+  onSyncProjectsFromCloud,
   onChangeDomainMode,
   onUpdateDraft,
   onPublishProject,
@@ -104,6 +159,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   onUpdateGuests,
   onToggleWishHidden,
   onAddWish,
+  onSubmitGiftConfirmation,
   onOpenGuestPreview,
   onBackToLanding,
   onNotify,
@@ -116,21 +172,31 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   const [activeBlockId, setActiveBlockId] = useState<BlockType | null>(null);
   const [mobileSheetMode, setMobileSheetMode] = useState<'none' | 'block' | 'sections'>('none');
   const liveCanvasScrollRef = useRef<HTMLDivElement>(null);
+  const [replayIntroNonce, setReplayIntroNonce] = useState(0);
 
-  // AI Concierge, AI Theme Matcher & Billing QRIS modal state
+  // Studio Pro Modals
   const [aiOpen, setAiOpen] = useState(false);
   const [aiTarget, setAiTarget] = useState<AiTarget>('greeting_quote');
   const [matcherOpen, setMatcherOpen] = useState(false);
   const [billingOpen, setBillingOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [vipScreenOpen, setVipScreenOpen] = useState(false);
+  const [vipHighlightedGuest, setVipHighlightedGuest] = useState<GuestItem | null>(null);
+  const [posterOpen, setPosterOpen] = useState(false);
+  const [waQueueOpen, setWaQueueOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
 
-  // Audio preview state inside Theme & Style drawer
+  // Audio preview & custom MP3 state inside Theme & Style drawer
   const [previewingAudio, setPreviewingAudio] = useState(false);
+  const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
 
-  // Guest add, bulk import, search & filter state
+  // Guest add, bulk import, search, QR check-in desk & filter state
   const [guestAddMode, setGuestAddMode] = useState<'single' | 'bulk'>('single');
   const [newGuestName, setNewGuestName] = useState('');
   const [newGuestGroup, setNewGuestGroup] = useState('Sahabat');
   const [newGuestPhone, setNewGuestPhone] = useState('');
+  const [newGuestTable, setNewGuestTable] = useState('');
+  const [newGuestVip, setNewGuestVip] = useState(false);
   const [bulkGuestText, setBulkGuestText] = useState('');
   const [bulkGuestGroup, setBulkGuestGroup] = useState('Tamu Undangan');
   const [guestSearchQuery, setGuestSearchQuery] = useState('');
@@ -138,6 +204,12 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     'all'
   );
   const [copiedGuestId, setCopiedGuestId] = useState<string | null>(null);
+  const [qrScanInput, setQrScanInput] = useState('');
+  const [qrScanFeedback, setQrScanFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
 
   // Publish toast state
   const [publishToast, setPublishToast] = useState<string | null>(null);
@@ -159,6 +231,17 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   const activeThemeManifest =
     THEME_MANIFESTS[currentDraft.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
+
+  // Reset editor history whenever user switches active project in Multi-Project Dashboard
+  const loadedProjectIdRef = useRef(project.id);
+  useEffect(() => {
+    if (loadedProjectIdRef.current !== project.id) {
+      loadedProjectIdRef.current = project.id;
+      hasPendingSaveRef.current = false;
+      setHistory(createHistory(project.draftJson));
+      setSaveState('saved');
+    }
+  }, [project.id, project.draftJson]);
 
   const flushPendingAutosave = (markSaved = true) => {
     if (autosaveTimerRef.current !== null) {
@@ -351,6 +434,102 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     }
   };
 
+  const handleReplayIntro = () => {
+    setReplayIntroNonce((n) => n + 1);
+    liveCanvasScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    onNotify('Animasi pembuka diputar ulang pada kanvas pratinjau.');
+  };
+
+  const handleCustomAudioUpload = (file: File | null) => {
+    if (!file) return;
+    setAudioUploadError(null);
+    if (!file.type.startsWith('audio/')) {
+      setAudioUploadError('Pilih berkas audio MP3, M4A, atau WAV yang valid.');
+      return;
+    }
+    if (file.size > 2.5 * 1024 * 1024) {
+      setAudioUploadError('Ukuran lagu maksimal 2,5 MB agar undangan tetap cepat dibuka di HP.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!dataUrl) {
+        setAudioUploadError('Gagal membaca berkas audio.');
+        return;
+      }
+      weddingAudio.setCustomAudioUrl(dataUrl);
+      commitDraftChange({
+        ...currentDraft,
+        musicEnabled: true,
+        customAudioDataUrl: dataUrl,
+        customAudioName: file.name,
+      });
+      onNotify(`Lagu "${file.name}" berhasil dipasang sebagai musik latar.`);
+    };
+    reader.onerror = () => {
+      setAudioUploadError('Gagal memuat berkas audio. Coba pilih berkas lain.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleClearCustomAudio = () => {
+    weddingAudio.stop();
+    weddingAudio.setCustomAudioUrl(null);
+    setPreviewingAudio(false);
+    setAudioUploadError(null);
+    commitDraftChange({
+      ...currentDraft,
+      customAudioDataUrl: null,
+      customAudioName: null,
+    });
+    onNotify('Lagu kustom dihapus. Kembali menggunakan musik instrumen bawaan.');
+  };
+
+  const handleQrDeskCheckIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = qrScanInput.trim();
+    if (!raw) return;
+    const match = findGuestForCheckIn(guests, raw, project.slug);
+    if (!match) {
+      setQrScanFeedback({
+        ok: false,
+        message: `Kode atau nama "${raw}" belum ditemukan di daftar tamu.`,
+      });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const timeLabel = new Date(nowIso).toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    if (!match.checkedInAt) {
+      onUpdateGuests(
+        guests.map((g) => (g.id === match.id ? { ...g, checkedInAt: nowIso } : g))
+      );
+    }
+    setQrScanFeedback({
+      ok: true,
+      message: `${match.name} (${match.group}) terverifikasi hadir · ${timeLabel} WIB.`,
+    });
+    setQrScanInput('');
+    onNotify(`Check-in QR berhasil: ${match.name} hadir pukul ${timeLabel} WIB.`);
+  };
+
+  const handleCopyPublicShareUrl = async () => {
+    const shareUrl = buildPublicShareUrl(project.slug);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      // Fallback safely ignored in restricted contexts
+    }
+    setCopiedPublicUrl(true);
+    onNotify('Tautan publik undangan cloud berhasil disalin.');
+    window.setTimeout(() => {
+      if (isMountedRef.current) setCopiedPublicUrl(false);
+    }, 2200);
+  };
+
   const handleAddGuest = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newGuestName.trim();
@@ -362,11 +541,30 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
       phone: newGuestPhone.trim(),
       sent: false,
       checkedInAt: null,
+      qrToken: generateGuestQrToken(project.slug, clean),
+      tableLabel: newGuestTable.trim() || undefined,
+      isVip: newGuestVip,
     };
     onUpdateGuests([nextGuest, ...guests]);
     setNewGuestName('');
     setNewGuestPhone('');
+    setNewGuestTable('');
+    setNewGuestVip(false);
     onNotify(`Tamu "${clean}" ditambahkan ke daftar undangan.`);
+  };
+
+  const handleDownloadCommitteeReport = () => {
+    const html = buildCommitteeReportHtml(project, guests, wishes, giftConfirmations);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `laporan-panitia-${project.slug}.html`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    onNotify('Laporan Panitia & Katering (siap cetak PDF) berhasil diunduh.');
   };
 
   const handleBulkImportGuests = (e: React.FormEvent) => {
@@ -397,6 +595,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
       phone: entry.phone,
       sent: false,
       checkedInAt: null,
+      qrToken: generateGuestQrToken(project.slug, entry.name),
     }));
 
     onUpdateGuests([...nextItems, ...guests]);
@@ -868,6 +1067,76 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         />
       </label>
 
+      {/* Animation Rhythm & Replay Intro Controls */}
+      <div
+        data-testid="animation-rhythm-panel"
+        className="rounded-xl border border-neutral-200 bg-white p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sliders className="h-4 w-4 text-emerald-800" aria-hidden="true" />
+            <span className="text-xs font-semibold text-neutral-900">
+              Ritme Animasi &amp; Panggung Intro
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid="replay-intro-btn"
+            onClick={handleReplayIntro}
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-800/25 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Putar Ulang Intro</span>
+          </button>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Pilih ritme animasi scroll"
+          className="grid grid-cols-3 gap-1.5 rounded-xl bg-neutral-100 p-1"
+        >
+          {(
+            [
+              { id: 'cinematic' as AnimationTempo, label: 'Sinematik', desc: 'Megah' },
+              { id: 'elegant' as AnimationTempo, label: 'Elegan', desc: 'Seimbang' },
+              { id: 'snappy' as AnimationTempo, label: 'Ringkas', desc: 'Cepat' },
+            ]
+          ).map((opt) => {
+            const active = (currentDraft.animationTempo ?? 'cinematic') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  commitDraftChange({ ...currentDraft, animationTempo: opt.id })
+                }
+                className={`min-h-[44px] rounded-lg px-2 py-1.5 text-center transition-colors ${
+                  active
+                    ? 'bg-white text-emerald-950 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                <span className="block text-xs font-semibold">{opt.label}</span>
+                <span className="block text-[10px] opacity-70">{opt.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between gap-2 pt-1 text-xs text-neutral-700">
+          <span>Urutan muncul bertahap per elemen (Stagger)</span>
+          <input
+            type="checkbox"
+            checked={currentDraft.staggerEnabled ?? true}
+            onChange={(e) =>
+              commitDraftChange({ ...currentDraft, staggerEnabled: e.target.checked })
+            }
+            className="h-5 w-5 accent-emerald-800"
+          />
+        </label>
+      </div>
+
       {/* Background Music */}
       <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -890,9 +1159,78 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           />
         </div>
 
+        {/* Custom MP3 Audio Uploader */}
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-[#FAFAFA] p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-neutral-900">
+                Lagu Kustom (MP3 / M4A)
+              </p>
+              <p className="truncate text-[11px] text-neutral-500">
+                {currentDraft.customAudioName
+                  ? `Aktif: ${currentDraft.customAudioName}`
+                  : 'Opsional · unggah lagu favorit Anda (maks. 2,5 MB)'}
+              </p>
+            </div>
+            {currentDraft.customAudioDataUrl && (
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Putar pratinjau lagu kustom"
+                  onClick={() => {
+                    if (previewingAudio) {
+                      weddingAudio.stop();
+                      setPreviewingAudio(false);
+                    } else {
+                      weddingAudio.setCustomAudioUrl(currentDraft.customAudioDataUrl ?? null);
+                      const ok = weddingAudio.start(currentDraft.musicTrackId);
+                      setPreviewingAudio(ok);
+                    }
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 bg-white text-emerald-900 hover:bg-emerald-50"
+                >
+                  {previewingAudio ? (
+                    <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Hapus lagu kustom"
+                  onClick={handleClearCustomAudio}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 bg-white text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+          <label className="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-800 hover:border-emerald-700 hover:bg-emerald-50/40">
+            <Upload className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+            <span>{currentDraft.customAudioName ? 'Ganti Berkas MP3' : 'Unggah Lagu MP3'}</span>
+            <input
+              type="file"
+              accept="audio/*"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                e.target.value = '';
+                handleCustomAudioUpload(file);
+              }}
+            />
+          </label>
+          {audioUploadError && (
+            <p role="alert" className="text-[11px] text-red-600">
+              {audioUploadError}
+            </p>
+          )}
+        </div>
+
         <div className="space-y-2">
           {MUSIC_TRACKS.map((track) => {
-            const active = currentDraft.musicTrackId === track.id;
+            const active =
+              !currentDraft.customAudioDataUrl && currentDraft.musicTrackId === track.id;
             return (
               <div
                 key={track.id}
@@ -902,7 +1240,15 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => commitDraftChange({ ...currentDraft, musicTrackId: track.id })}
+                  onClick={() => {
+                    weddingAudio.setCustomAudioUrl(null);
+                    commitDraftChange({
+                      ...currentDraft,
+                      musicTrackId: track.id,
+                      customAudioDataUrl: null,
+                      customAudioName: null,
+                    });
+                  }}
                   className="min-h-[44px] min-w-0 flex-1 text-left"
                 >
                   <span className="block truncate text-xs font-medium text-neutral-900">
@@ -914,6 +1260,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   type="button"
                   aria-label={`Putar pratinjau ${track.name}`}
                   onClick={() => {
+                    weddingAudio.setCustomAudioUrl(null);
                     if (previewingAudio && active) {
                       weddingAudio.stop();
                       setPreviewingAudio(false);
@@ -921,7 +1268,12 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                       const ok = weddingAudio.start(track.id);
                       setPreviewingAudio(ok);
                     }
-                    commitDraftChange({ ...currentDraft, musicTrackId: track.id });
+                    commitDraftChange({
+                      ...currentDraft,
+                      musicTrackId: track.id,
+                      customAudioDataUrl: null,
+                      customAudioName: null,
+                    });
                   }}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-emerald-900 hover:bg-emerald-50"
                 >
@@ -932,6 +1284,48 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   )}
                 </button>
               </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Default Bilingual Language Selector */}
+      <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <Languages className="h-4 w-4 text-emerald-800" aria-hidden="true" />
+          <h3 className="text-xs font-semibold text-neutral-900">
+            Bahasa Bawaan Undangan (ID / EN)
+          </h3>
+        </div>
+        <p className="text-[11px] leading-relaxed text-neutral-500">
+          Tamu juga dapat mengganti bahasa secara langsung saat membuka tautan undangan.
+        </p>
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-neutral-100 p-1">
+          {(
+            [
+              { id: 'id', label: 'Bahasa Indonesia (ID)' },
+              { id: 'en', label: 'English (EN)' },
+            ] as const
+          ).map((langOpt) => {
+            const active = (currentDraft.language ?? 'id') === langOpt.id;
+            return (
+              <button
+                key={langOpt.id}
+                type="button"
+                onClick={() =>
+                  commitDraftChange({
+                    ...currentDraft,
+                    language: langOpt.id,
+                  })
+                }
+                className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-white text-emerald-950 shadow-xs'
+                    : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                {langOpt.label}
+              </button>
             );
           })}
         </div>
@@ -965,29 +1359,166 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     const isGuestListFiltered =
       normalizedQuery.length > 0 || guestStatusFilter !== 'all';
 
+    const analytics = computeWeddingAnalytics(guests, wishes, giftConfirmations);
+    const unsentCount = guests.filter((g) => !g.sent).length;
+
     return (
       <div className="space-y-5">
-        {/* Summary & QR Check-in Counter */}
-        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-neutral-200 bg-white p-3.5 text-center">
-          <div>
-            <p className="text-[11px] text-neutral-500">Total Tamu</p>
-            <p className="mt-0.5 text-base font-bold text-neutral-950 tabular-nums">
-              {guests.length}
-            </p>
+        {/* Catering, Seating & RSVP Analytics Dashboard */}
+        <div
+          data-testid="catering-analytics-panel"
+          className="rounded-2xl border border-[#DFD7C8] bg-white p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-emerald-800" aria-hidden="true" />
+              <h2 className="text-xs font-semibold text-neutral-950">
+                Analitik Katering, Sesi &amp; Meja VIP
+              </h2>
+            </div>
+            <button
+              type="button"
+              data-testid="download-committee-report-btn"
+              onClick={handleDownloadCommitteeReport}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-900/20 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Laporan Panitia</span>
+            </button>
           </div>
-          <div className="border-x border-neutral-100">
-            <p className="text-[11px] text-neutral-500">Terkirim WA</p>
-            <p className="mt-0.5 text-base font-bold text-neutral-950 tabular-nums">
-              {sentCount}
-            </p>
+
+          <div className="grid grid-cols-2 gap-2 text-left">
+            <div className="rounded-xl border border-emerald-900/15 bg-emerald-50/55 p-3">
+              <p className="text-[10px] font-semibold tracking-wider text-emerald-900 uppercase">
+                Rekomendasi Katering (+10%)
+              </p>
+              <p
+                data-testid="analytics-catering-portions"
+                className="mt-1 text-lg font-bold text-emerald-950 tabular-nums"
+              >
+                {analytics.recommendedCateringPortions} porsi
+              </p>
+              <p className="text-[10px] text-emerald-900/75 tabular-nums">
+                Dari {analytics.confirmedTotalPax} pax terkonfirmasi hadir
+              </p>
+            </div>
+            <div className="rounded-xl border border-amber-700/20 bg-amber-50/55 p-3">
+              <p className="text-[10px] font-semibold tracking-wider text-amber-900 uppercase">
+                Breakdown Sesi Hadir
+              </p>
+              <p className="mt-1 text-sm font-bold text-amber-950 tabular-nums">
+                Akad {analytics.akadPax} · Resepsi {analytics.resepsiPax}
+              </p>
+              <p className="text-[10px] text-amber-900/80 tabular-nums">
+                {analytics.vipGuestCount} VIP · {analytics.assignedTableCount} tamu bermeja
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-[11px] text-emerald-800">QR Check-in</p>
-            <p className="mt-0.5 text-base font-bold text-emerald-900 tabular-nums">
-              {checkedInCount}/{guests.length}
-            </p>
+
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-neutral-100 bg-[#FAFAFA] p-2.5 text-center">
+            <div>
+              <p className="text-[10px] text-neutral-500">Total Tamu</p>
+              <p className="text-sm font-bold text-neutral-950 tabular-nums">{guests.length}</p>
+            </div>
+            <div className="border-x border-neutral-200/70">
+              <p className="text-[10px] text-neutral-500">Siaran WA</p>
+              <p className="text-sm font-bold text-neutral-950 tabular-nums">
+                {sentCount} ({analytics.waSentRatePercent}%)
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-emerald-800">QR Check-in</p>
+              <p
+                data-testid="qr-checkin-counter"
+                className="text-sm font-bold text-emerald-900 tabular-nums"
+              >
+                {checkedInCount}/{guests.length}
+              </p>
+            </div>
           </div>
         </div>
+
+        {/* Hari-H Command Center: Camera Scanner, VIP TV Screen, 1-Click WA Broadcast Queue */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <button
+            type="button"
+            data-testid="open-camera-scanner-btn"
+            onClick={() => setScannerOpen(true)}
+            className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#0C3227] px-3 py-2.5 text-xs font-semibold text-[#FAF6EE] shadow-xs transition hover:bg-[#144738]"
+          >
+            <Camera className="h-4 w-4 text-[#E5C882]" aria-hidden="true" />
+            <span>Kamera QR</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-vip-screen-btn"
+            onClick={() => {
+              setVipHighlightedGuest(null);
+              setVipScreenOpen(true);
+            }}
+            className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#C8A252]/50 bg-[#FDF9F0] px-3 py-2.5 text-xs font-semibold text-[#5E4514] transition hover:bg-[#F7EED8]"
+          >
+            <MonitorPlay className="h-4 w-4 text-[#B18936]" aria-hidden="true" />
+            <span>Layar VIP TV</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-wa-queue-btn"
+            onClick={() => setWaQueueOpen(true)}
+            className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-emerald-800/30 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-100"
+          >
+            <MessageCircle className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <span>Antrean WA ({unsentCount})</span>
+          </button>
+        </div>
+
+        {/* Reception QR Check-In Desk */}
+        <form
+          onSubmit={handleQrDeskCheckIn}
+          data-testid="qr-checkin-desk"
+          className="rounded-2xl border border-emerald-800/20 bg-emerald-50/40 p-4 space-y-2.5"
+        >
+          <div className="flex items-center gap-2">
+            <QrCode className="h-4 w-4 text-emerald-800" aria-hidden="true" />
+            <h2 className="text-xs font-semibold text-neutral-950">
+              Meja Check-in QR Hari-H (Ketik / USB Scanner)
+            </h2>
+          </div>
+          <p className="text-[11px] leading-relaxed text-neutral-600">
+            Tempel hasil scan QR tamu (<span className="font-mono">KN-...</span> / URI) atau ketik nama tamu untuk mencatat kehadiran secara instan.
+          </p>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              data-testid="qr-desk-input"
+              aria-label="Kode QR atau nama tamu untuk check-in"
+              value={qrScanInput}
+              onChange={(e) => setQrScanInput(e.target.value)}
+              placeholder="KN-... atau nama tamu"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:border-emerald-800 focus:outline-none"
+            />
+            <button
+              type="submit"
+              data-testid="qr-desk-submit"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-emerald-900 px-3.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap"
+            >
+              Check-in
+            </button>
+          </div>
+          {qrScanFeedback && (
+            <p
+              role="status"
+              data-testid="qr-desk-feedback"
+              className={`rounded-lg px-2.5 py-2 text-[11px] font-medium ${
+                qrScanFeedback.ok
+                  ? 'bg-emerald-100/80 text-emerald-950'
+                  : 'bg-amber-100/80 text-amber-950'
+              }`}
+            >
+              {qrScanFeedback.message}
+            </p>
+          )}
+        </form>
 
         <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -1070,6 +1601,26 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   placeholder="0812xxxxxxxx (opsional)"
                   className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs tabular-nums focus:border-emerald-800 focus:bg-white focus:outline-none"
                 />
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <input
+                  aria-label="Nomor meja resepsi tamu"
+                  type="text"
+                  value={newGuestTable}
+                  onChange={(e) => setNewGuestTable(e.target.value)}
+                  placeholder="Nomor Meja (mis. Meja VIP 01)"
+                  className="min-h-[44px] w-full rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs focus:border-emerald-800 focus:bg-white focus:outline-none"
+                />
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 text-xs font-medium text-neutral-800">
+                  <input
+                    type="checkbox"
+                    checked={newGuestVip}
+                    onChange={(e) => setNewGuestVip(e.target.checked)}
+                    className="h-4 w-4 accent-[#0C3227]"
+                  />
+                  <Crown className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                  <span>Tandai sebagai Tamu VIP</span>
+                </label>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -1264,9 +1815,22 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-neutral-950">
-                        {guest.name}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-xs font-semibold text-neutral-950">
+                          {guest.name}
+                        </p>
+                        {guest.isVip && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            <Crown className="h-2.5 w-2.5" aria-hidden="true" />
+                            VIP
+                          </span>
+                        )}
+                        {guest.tableLabel && (
+                          <span className="rounded-full bg-emerald-900/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-950">
+                            {guest.tableLabel}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-[11px] text-neutral-500">
                         {guest.group} · {guest.sent ? 'Sudah dikirim' : 'Belum dikirim'}
                         {checkedInTime && (
@@ -1275,6 +1839,9 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                             · Hadir {checkedInTime}
                           </span>
                         )}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-neutral-400">
+                        Pass: {guest.qrToken || generateGuestQrToken(project.slug, guest.name)}
                       </p>
                     </div>
                     <button
@@ -1391,6 +1958,47 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             </div>
           ))}
         </div>
+
+        {/* Incoming Gift Confirmations Inbox */}
+        <div
+          data-testid="gift-confirmations-panel"
+          className="border-t border-neutral-200 pt-4 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
+              <Gift className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+              <span>Konfirmasi Tanda Kasih ({giftConfirmations.length})</span>
+            </h3>
+            <span className="text-[10px] text-neutral-500">Khusus Pemilik</span>
+          </div>
+          {giftConfirmations.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-neutral-200 bg-white px-3 py-4 text-center text-[11px] text-neutral-500">
+              Belum ada konfirmasi kiriman tanda kasih yang masuk.
+            </p>
+          ) : (
+            giftConfirmations.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-neutral-200 bg-white p-3 space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-semibold text-neutral-900">
+                    {item.senderName}
+                  </p>
+                  {item.amount && (
+                    <span className="shrink-0 font-mono text-[11px] font-semibold text-emerald-800">
+                      {item.amount}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-neutral-500">Via {item.bankOrMethod}</p>
+                {item.message && (
+                  <p className="text-xs leading-relaxed text-neutral-600">{item.message}</p>
+                )}
+              </div>
+            ))
+          )}
+        </div>
       </div>
     );
   };
@@ -1399,9 +2007,113 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   const renderPublishPanel = () => {
     const simulatedHost = domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app';
     const previewUrl = `https://${simulatedHost}/${project.slug}`;
+    const publicShareUrl = buildPublicShareUrl(project.slug);
 
     return (
       <div className="space-y-5">
+        {/* Firebase Cloud Account & Shareable Link Card */}
+        <div
+          data-testid="cloud-sync-card"
+          className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-950">
+                {isCloudSignedIn ? (
+                  <Cloud className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                ) : (
+                  <CloudOff className="h-4 w-4 text-neutral-400" aria-hidden="true" />
+                )}
+                <span>
+                  {isCloudSignedIn ? 'Sinkronisasi Cloud Aktif' : 'Akun Cloud Firebase'}
+                </span>
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-neutral-500">
+                {isCloudSignedIn && session
+                  ? `${session.name} (${session.email})`
+                  : 'Masuk dengan Google agar RSVP, ucapan, dan tautan undangan tersimpan online.'}
+              </p>
+            </div>
+            {isCloudSignedIn ? (
+              <button
+                type="button"
+                onClick={() => void onGoogleSignOut()}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-[#FAFAFA] px-2.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Keluar</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="google-signin-btn"
+                disabled={!cloudAuthReady}
+                onClick={() => void onGoogleSignIn()}
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-emerald-900 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Masuk Google</span>
+              </button>
+            )}
+          </div>
+
+          {isCloudSignedIn && (
+            <div className="space-y-2 border-t border-neutral-100 pt-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-600">
+                <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {project.cloudSyncedAt
+                      ? `Tersinkron ${new Date(project.cloudSyncedAt).toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`
+                      : 'Siap disinkronkan ke Firestore'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={cloudSyncing}
+                  onClick={() => {
+                    flushPendingAutosave(true);
+                    void onSyncCloudNow(project.status === 'published');
+                  }}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-800/25 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${cloudSyncing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{cloudSyncing ? 'Menyinkron...' : 'Sinkron Cloud'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-2.5 py-2">
+                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-neutral-700">
+                  {publicShareUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPublicShareUrl()}
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-white px-2 text-[11px] font-semibold text-emerald-900 border border-neutral-200 hover:bg-emerald-50"
+                >
+                  {copiedPublicUrl ? (
+                    <>
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                      <span>Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      <span>Salin Link</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Draft vs Published Isolation Card */}
         <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
@@ -1449,6 +2161,30 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           >
             <Globe className="h-4 w-4 text-emerald-800" aria-hidden="true" />
             <span>Buka Halaman Tamu ({simulatedHost})</span>
+          </button>
+        </div>
+
+        {/* Save-the-Date Story & WA Status Poster Generator */}
+        <div className="rounded-2xl border border-[#C8A252]/40 bg-[#FDF9F0] p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-[#A47D2D]" aria-hidden="true" />
+            <h3 className="text-xs font-semibold text-neutral-950">
+              Generator Poster Save-the-Date (IG Story &amp; WA Status)
+            </h3>
+          </div>
+          <p className="text-xs leading-relaxed text-neutral-600">
+            Ekspor poster pengumuman hari bahagia beresolusi HD (<strong>9:16</strong> &amp;{' '}
+            <strong>4:5</strong>) lengkap dengan foto sampul dan tautan{' '}
+            <span className="font-mono text-[11px]">undangnikah.app/{project.slug}</span>.
+          </p>
+          <button
+            type="button"
+            data-testid="open-save-the-date-btn"
+            onClick={() => setPosterOpen(true)}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0C3227] px-4 text-xs font-semibold text-[#FAF6EE] transition hover:bg-[#144738]"
+          >
+            <ImageIcon className="h-4 w-4 text-[#E5C882]" aria-hidden="true" />
+            <span>Buat &amp; Unduh Poster Save-the-Date</span>
           </button>
         </div>
 
@@ -1608,6 +2344,17 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
+            data-testid="open-projects-dashboard-btn"
+            onClick={() => setProjectsOpen(true)}
+            title="Kelola Semua Undangan (Multi-Proyek)"
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap"
+          >
+            <FolderKanban className="h-3.5 w-3.5 text-emerald-800 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Proyek ({projects.length})</span>
+          </button>
+          <PWAInstallButton compact />
+          <button
+            type="button"
             disabled={history.past.length === 0}
             onClick={handleUndo}
             aria-label="Urungkan perubahan terakhir"
@@ -1641,18 +2388,34 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Desktop Left Editor Column */}
         <aside className="hidden w-[440px] shrink-0 flex-col border-r border-neutral-200 bg-[#FAFAFA] lg:flex xl:w-[480px]">
-          {/* Desktop Left Header Info + Upgrade QRIS Button */}
-          <div className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-5 py-2.5 text-xs text-neutral-600">
-            <span className="truncate">
-              {session ? `Akun: ${session.email}` : 'Sesi Studio Lokal'}
-            </span>
+          {/* Desktop Left Header Info + Cloud Sign-In + Upgrade QRIS Button */}
+          <div className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2.5 text-xs text-neutral-600">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {isCloudSignedIn ? (
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+              ) : (
+                <button
+                  type="button"
+                  data-testid="sidebar-google-signin"
+                  disabled={!cloudAuthReady}
+                  onClick={() => void onGoogleSignIn()}
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-[#FAFAFA] px-2 text-[11px] font-semibold text-neutral-800 hover:border-emerald-700 hover:text-emerald-900 disabled:opacity-50"
+                >
+                  <LogIn className="h-3 w-3" aria-hidden="true" />
+                  <span>Cloud</span>
+                </button>
+              )}
+              <span className="truncate text-[11px]">
+                {session ? session.email : 'Mode Lokal'}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => setBillingOpen(true)}
               className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-800/25 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap"
             >
               <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Paket {project.tier.toUpperCase()} · Upgrade</span>
+              <span>Paket {project.tier.toUpperCase()}</span>
             </button>
           </div>
 
@@ -1784,11 +2547,14 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   mode="editor"
                   tier={project.tier}
                   domainMode={domainMode}
+                  slug={project.slug}
+                  replayIntroNonce={replayIntroNonce}
                   activeBlockId={activeBlockId}
                   onSelectBlock={handleSelectBlock}
                   wishes={wishes}
                   scrollContainerRef={liveCanvasScrollRef}
                   onSubmitWish={onAddWish}
+                  onSubmitGiftConfirmation={onSubmitGiftConfirmation}
                 />
               </div>
             </div>
@@ -1912,6 +2678,84 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         voucherLead={voucherLead}
         onClose={() => setBillingOpen(false)}
         onPaymentSuccess={onUpgradeTier}
+      />
+
+      {/* Live Camera QR Reception Scanner Modal */}
+      <ReceptionScannerModal
+        open={scannerOpen}
+        slug={project.slug}
+        coupleLabel={coupleTitle}
+        guests={guests}
+        onCheckInGuest={(guestId, checkedInAt) => {
+          onUpdateGuests(
+            guests.map((g) => (g.id === guestId ? { ...g, checkedInAt } : g))
+          );
+        }}
+        onOpenVipScreen={(highlight) => {
+          setVipHighlightedGuest(highlight ?? null);
+          setScannerOpen(false);
+          setVipScreenOpen(true);
+        }}
+        onClose={() => setScannerOpen(false)}
+      />
+
+      {/* Fullscreen VIP Reception Welcome TV Screen */}
+      <VipWelcomeScreen
+        open={vipScreenOpen}
+        slug={project.slug}
+        groomName={currentDraft.cover.groomNickname}
+        brideName={currentDraft.cover.brideNickname}
+        eventDateLabel={formatIndonesianDate(currentDraft.cover.eventDate)}
+        venueLabel={currentDraft.cover.venueShort}
+        guests={guests}
+        highlightedGuest={vipHighlightedGuest}
+        onCheckInGuest={(guestId, checkedInAt) => {
+          onUpdateGuests(
+            guests.map((g) => (g.id === guestId ? { ...g, checkedInAt } : g))
+          );
+        }}
+        onClose={() => setVipScreenOpen(false)}
+      />
+
+      {/* Save-the-Date Story & WA Status Poster Generator Modal */}
+      <SaveTheDateModal
+        open={posterOpen}
+        project={{ ...project, draftJson: currentDraft }}
+        onClose={() => setPosterOpen(false)}
+      />
+
+      {/* 1-Click WhatsApp Broadcast Queue Modal */}
+      <WaBroadcastQueueModal
+        open={waQueueOpen}
+        slug={project.slug}
+        template={currentDraft.whatsappTemplate}
+        guests={guests}
+        onMarkGuestSent={(guestId) => {
+          onUpdateGuests(
+            guests.map((g) => (g.id === guestId ? { ...g, sent: true } : g))
+          );
+        }}
+        onClose={() => setWaQueueOpen(false)}
+      />
+
+      {/* Multi-Project Dashboard Modal */}
+      <ProjectsDashboardModal
+        open={projectsOpen}
+        activeProject={project}
+        projects={projects}
+        session={session}
+        onSelectProject={(nextProj) => {
+          flushPendingAutosave(false);
+          onSelectProject(nextProj);
+        }}
+        onCreateProject={(nextProj) => {
+          flushPendingAutosave(false);
+          onCreateProject(nextProj);
+        }}
+        onDuplicateProject={onDuplicateProject}
+        onDeleteProject={onDeleteProject}
+        onSyncFromCloud={onSyncProjectsFromCloud}
+        onClose={() => setProjectsOpen(false)}
       />
     </div>
   );

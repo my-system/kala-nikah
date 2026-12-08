@@ -179,11 +179,12 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     name: 'Adat Sunda Melati 2.5D',
     shortName: 'Sunda Melati',
     category: 'adat',
-    tagline: 'Ronce Melati · Siger Priangan · Mega Mendung',
+    badge: 'Cinematic Sunda',
+    tagline: 'Tirai Ronce Melati · Siger Priangan · Mega Mendung',
     description:
-      'Keanggunan tradisi Sunda dengan siluet bingkai Siger, latar motif awan Mega Mendung halus, serta kelopak melati melayang yang teduh.',
+      'Keanggunan tradisi Sunda dengan panggung pembuka tirai ronce melati & mahkota Siger, motif awan Mega Mendung, serta kelopak melati melayang.',
     motionProfile: 'gate-open',
-    cinematicProfile: 'none',
+    cinematicProfile: 'sunda-melati-veil',
     archShape: 'siger-arch',
     patternType: 'mega-mendung',
     particlesType: 'petals',
@@ -191,7 +192,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     hidePhotosByDefault: false,
     defaultPaletteId: 'melati-siger',
     defaultFontPairId: 'syari-serif',
-    defaultMusicTrackId: 'dawai-akustik',
+    defaultMusicTrackId: 'kecapi-sunda',
     previewImage: ASSET_IMAGES.coverFloral,
     palettes: [
       { id: 'melati-siger', name: 'Melati & Siger', swatches: ['#F8F6EE', '#2F6652', '#1C3028'] },
@@ -205,11 +206,12 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     name: 'Adat Bali Pawiwahan 2.5D',
     shortName: 'Bali Agung',
     category: 'adat',
-    tagline: 'Candi Bentar · Prada Emas · Patra Bali',
+    badge: 'Cinematic Bali',
+    tagline: 'Gerbang Candi Bentar · Kelopak Kamboja · Prada Emas',
     description:
-      'Sakralnya upacara Pawiwahan Bali dalam bingkai Candi Bentar, ukiran geometris Patra Bali, dan pendar debu emas prada yang khidmat.',
+      'Sakralnya upacara Pawiwahan Bali dengan gerbang Candi Bentar terbuka 2.5D, kelopak bunga kamboja melayang, dan ukiran Patra Bali prada emas.',
     motionProfile: 'gate-open',
-    cinematicProfile: 'none',
+    cinematicProfile: 'bali-candi-gate',
     archShape: 'candi-bentar',
     patternType: 'patra-bali',
     particlesType: 'gold-dust',
@@ -217,7 +219,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     hidePhotosByDefault: false,
     defaultPaletteId: 'pura-terakota',
     defaultFontPairId: 'keraton-classic',
-    defaultMusicTrackId: 'gamelan-lembut',
+    defaultMusicTrackId: 'rindik-bali',
     previewImage: ASSET_IMAGES.coverKeraton,
     palettes: [
       { id: 'pura-terakota', name: 'Pura & Terakota', swatches: ['#261916', '#D8A855', '#F7EFE2'] },
@@ -327,7 +329,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     hidePhotosByDefault: false,
     defaultPaletteId: 'toile-marun',
     defaultFontPairId: 'editorial-serif',
-    defaultMusicTrackId: 'gamelan-lembut',
+    defaultMusicTrackId: 'talempong-minang',
     previewImage: ASSET_IMAGES.dioramaMinangLandscape,
     palettes: [
       { id: 'toile-marun', name: 'Toile Marun', swatches: ['#F5EADA', '#7A1A22', '#4A141A'] },
@@ -382,8 +384,11 @@ export const FONT_PAIRINGS: { id: FontPairId; name: string; sample: string; disp
 
 export const MUSIC_TRACKS: { id: MusicTrackId; name: string; mood: string }[] = [
   { id: 'piano-senja', name: 'Alunan Piano Senja', mood: 'Lembut · Minimalis' },
-  { id: 'gamelan-lembut', name: 'Saron & Lonceng Jawa', mood: 'Khidmat · Tradisional' },
+  { id: 'gamelan-lembut', name: 'Saron & Lonceng Jawa', mood: 'Khidmat · Keraton' },
   { id: 'dawai-akustik', name: 'Dawai Akustik Hangat', mood: 'Tenteram · Syahdu' },
+  { id: 'kecapi-sunda', name: 'Kecapi Suling Priangan', mood: 'Teduh · Adat Sunda' },
+  { id: 'rindik-bali', name: 'Rindik Bambu Ubud', mood: 'Sakral · Adat Bali' },
+  { id: 'talempong-minang', name: 'Talempong & Saluang Ranah', mood: 'Anggun · Adat Minang' },
 ];
 
 export interface PricingPlan {

@@ -32,11 +32,15 @@ import type {
   BlockType,
   DomainMode,
   EventSession,
+  GiftConfirmation,
   InvitationData,
+  InvitationLanguage,
+  RsvpSessionChoice,
   RsvpWish,
   ThemeId,
   TierId,
 } from '../../types/invitation';
+import { formatSessionChoiceLabel, getGuestCopy } from '../../utils/i18n';
 import { THEME_MANIFESTS } from '../../data/themes';
 import {
   buildGoogleCalendarUrl,
@@ -49,6 +53,7 @@ import {
   sanitizeWishMessage,
 } from '../../utils/validators';
 import { weddingAudio } from '../../utils/audioEngine';
+import { sanitizeGiftConfirmationInput } from '../../utils/qrCheckIn';
 import {
   BismillahHeaderSvg,
   getPhotoCropObjectClass,
@@ -86,6 +91,8 @@ import {
   MinangParallaxArchWindow,
   MinangRevealedHero,
 } from './MinangDioramaStage';
+import { BaliCandiGateCover, BaliRevealedHero } from './BaliCandiStage';
+import { SundaMelatiVeilCover, SundaRevealedHero } from './SundaMelatiStage';
 import {
   ThemeClosingStage,
   ThemeObjectReveal,
@@ -93,12 +100,18 @@ import {
 } from './ThemeScrollReveal';
 import { SectionStaggerContainer, StaggerItem } from './SectionStaggerContainer';
 import type { StaggerProp } from '../../utils/staggerChoreography';
+import { GuestBottomDock } from './GuestBottomDock';
+import { GuestQrPassModal } from './GuestQrPassModal';
 
 export interface InvitationRendererProps {
   data: InvitationData;
   mode: 'sandbox' | 'editor' | 'guest';
+  slug?: string;
   tier?: TierId;
   guestName?: string;
+  guestTableLabel?: string;
+  guestIsVip?: boolean;
+  language?: InvitationLanguage;
   domainMode?: DomainMode;
   activeBlockId?: BlockType | null;
   onSelectBlock?: (blockId: BlockType) => void;
@@ -106,8 +119,13 @@ export interface InvitationRendererProps {
   onSubmitWish?: (
     wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }
   ) => void;
+  onSubmitGiftConfirmation?: (
+    confirmation: Omit<GiftConfirmation, 'id' | 'createdAt'>
+  ) => void;
   onOpenVoucherModal?: (themeId: ThemeId) => void;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  /** Incremented by Studio Editor "Putar Ulang Intro" to replay opening ceremony */
+  replayIntroNonce?: number;
   /** Framer-Motion-inspired stagger animation prop sequenced via CSS classes across section children */
   stagger?: StaggerProp;
   /** Optional per-section stagger overrides */
@@ -120,19 +138,27 @@ const GATE_DOOR_EASE: [number, number, number, number] = [0.76, 0, 0.24, 1];
 export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   data,
   mode,
+  slug = 'bagas-nadin',
   tier = 'trial',
   guestName = 'Bapak/Ibu Tamu Undangan',
+  guestTableLabel,
+  guestIsVip = false,
+  language,
   domainMode = 'paid',
   activeBlockId = null,
   onSelectBlock,
   wishes = [],
   onSubmitWish,
+  onSubmitGiftConfirmation,
   onOpenVoucherModal,
   scrollContainerRef,
+  replayIntroNonce = 0,
   stagger = true,
   sectionStagger,
 }) => {
   const theme = THEME_MANIFESTS[data.themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
+  const activeLanguage: InvitationLanguage = language ?? data.language ?? 'id';
+  const copy = getGuestCopy(activeLanguage);
   const isGuestMode = mode === 'guest';
   const isEditorMode = mode === 'editor';
   const framing = data.photoFraming ?? {
@@ -142,9 +168,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   };
 
   const [gateOpened, setGateOpened] = useState(!isGuestMode);
+  const [qrPassOpen, setQrPassOpen] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxZoomed, setLightboxZoomed] = useState(false);
+  const lightboxTouchStartX = useRef<number | null>(null);
   const [lightboxImageStatus, setLightboxImageStatus] = useState<'loading' | 'loaded' | 'error'>(
     'loading'
   );
@@ -154,6 +183,20 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     computeCountdown(data.cover.eventDate, data.cover.eventTime)
   );
 
+  // Gift Confirmation form state
+  const [giftFormOpen, setGiftFormOpen] = useState(false);
+  const [giftSender, setGiftSender] = useState(
+    guestName === 'Bapak/Ibu Tamu Undangan' ? '' : guestName
+  );
+  const [giftMethod, setGiftMethod] = useState<string>(
+    data.digital_envelope.accounts[0]?.provider || 'Transfer Bank'
+  );
+  const [giftAmount, setGiftAmount] = useState('');
+  const [giftMessage, setGiftMessage] = useState('');
+  const [giftFeedback, setGiftFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
   // Interactive 3D Ballroom tilt state for exclusive-3d-royal
   const [royalTilt, setRoyalTilt] = useState({ rx: 0, ry: 0 });
   const isEcoMode = Boolean(data.ecoMode3d);
@@ -161,6 +204,8 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const isRoyalGateCinematic = theme.cinematicProfile === 'royal-gate';
   const isEditorialCinema = theme.cinematicProfile === 'editorial-cinema';
   const isMinangDiorama = theme.cinematicProfile === 'minang-diorama';
+  const isBaliCandiGate = theme.cinematicProfile === 'bali-candi-gate';
+  const isSundaMelatiVeil = theme.cinematicProfile === 'sunda-melati-veil';
   const enableDioramaObjects = !isEditorMode && !isEcoMode;
   const enableThemeScrollMotion = !isEditorMode && !isEcoMode && !isMinangDiorama;
   const enableMotionReveal = isGuestMode && !isEcoMode;
@@ -170,12 +215,30 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const rendererRootRef = useRef<HTMLDivElement>(null);
   const [activeCinemaChapterIdx, setActiveCinemaChapterIdx] = useState(0);
 
+  // Allow Studio Editor or Guest Preview to replay the intro cover ceremony on demand
+  useEffect(() => {
+    if (replayIntroNonce > 0) {
+      setGateOpened(false);
+    }
+  }, [replayIntroNonce]);
+
+  // Keep custom uploaded audio URL synced with audio engine
+  useEffect(() => {
+    weddingAudio.setCustomAudioUrl(data.customAudioDataUrl ?? null);
+  }, [data.customAudioDataUrl]);
+
+  // Reset lightbox zoom on photo change
+  useEffect(() => {
+    setLightboxZoomed(false);
+  }, [lightboxIndex]);
+
   // RSVP Form state
   const [rsvpName, setRsvpName] = useState(
     guestName === 'Bapak/Ibu Tamu Undangan' ? '' : guestName
   );
   const [rsvpAttendance, setRsvpAttendance] = useState<AttendanceStatus>('hadir');
   const [rsvpCount, setRsvpCount] = useState(2);
+  const [rsvpSessionChoice, setRsvpSessionChoice] = useState<RsvpSessionChoice>('keduanya');
   const [rsvpMessage, setRsvpMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
   const [rsvpFeedback, setRsvpFeedback] = useState<{
@@ -339,7 +402,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   }, [data.customPalette]);
 
   const startAudioSync = () => {
-    const started = data.musicEnabled ? weddingAudio.start(data.musicTrackId) : false;
+    const started = data.musicEnabled
+      ? weddingAudio.start(data.musicTrackId, data.customAudioDataUrl ?? null)
+      : false;
     if (data.musicEnabled) {
       setMusicPlaying(started);
     }
@@ -351,8 +416,38 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   };
 
   const handleToggleMusic = () => {
+    weddingAudio.setCustomAudioUrl(data.customAudioDataUrl ?? null);
     const next = weddingAudio.toggle(data.musicTrackId);
     setMusicPlaying(next);
+  };
+
+  const handleGiftConfirmSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = sanitizeGiftConfirmationInput({
+      senderName: giftSender,
+      bankOrMethod: giftMethod,
+      amount: giftAmount,
+      message: giftMessage,
+    });
+    if (!res.ok || !res.payload) {
+      setGiftFeedback({ type: 'error', text: res.error || 'Periksa kembali data konfirmasi hadiah.' });
+      return;
+    }
+    onSubmitGiftConfirmation?.(res.payload);
+    setGiftAmount('');
+    setGiftMessage('');
+    setGiftFeedback({
+      type: 'success',
+      text: 'Terima kasih! Konfirmasi tanda kasih Anda telah dicatat untuk kedua mempelai.',
+    });
+  };
+
+  const handleNavigateBlockFromDock = (blockId: BlockType) => {
+    const root = rendererRootRef.current ?? document;
+    const el = root.querySelector<HTMLElement>(`[data-block-id="${blockId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   const handleCopyAccount = async (id: string, text: string) => {
@@ -509,6 +604,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
         guestName: cleanName,
         attendance: rsvpAttendance,
         guestCount: rsvpAttendance === 'hadir' ? rsvpCount : 0,
+        sessionChoice: rsvpAttendance === 'hadir' ? rsvpSessionChoice : undefined,
         message: sanitized,
         hidden: requiresModeration,
       });
@@ -529,14 +625,31 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     });
   };
 
-  const resolveBlockStagger = (blockId: BlockType): StaggerProp =>
-    sectionStagger?.[blockId] ?? stagger;
+  const resolveBlockStagger = (blockId: BlockType): StaggerProp => {
+    if (data.staggerEnabled === false) return false;
+    const base = sectionStagger?.[blockId] ?? stagger;
+    if (base === false) return false;
+
+    const tempo = data.animationTempo ?? 'cinematic';
+    if (tempo === 'cinematic') return base;
+
+    const tempoConfig =
+      tempo === 'brisk'
+        ? { staggerChildren: 0.045, delayChildren: 0.02, duration: 0.42 }
+        : { staggerChildren: 0.115, delayChildren: 0.08, duration: 0.84 };
+
+    if (typeof base === 'object' && base !== null) {
+      return { ...tempoConfig, ...base };
+    }
+    return tempoConfig;
+  };
 
   const wrapBlock = (blockId: BlockType, blockLabel: string, children: React.ReactNode) => {
     const isActive = isEditorMode && activeBlockId === blockId;
     const isFullBleedStage =
       isMinangDiorama ||
-      ((isRoyalGateCinematic || isEditorialCinema) && blockId === 'cover');
+      ((isRoyalGateCinematic || isEditorialCinema || isBaliCandiGate || isSundaMelatiVeil) &&
+        blockId === 'cover');
     const blockStagger = resolveBlockStagger(blockId);
 
     if (!isEditorMode) {
@@ -758,16 +871,27 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               style={isRoyal3dActive ? { transform: 'translateZ(24px)' } : undefined}
             >
               <p className="text-[11px] text-[var(--inv-ink-muted)]">
-                Kepada Yth. Bapak/Ibu/Saudara/i
+                {copy.dearGuest}
               </p>
               <p className="mt-1 text-base font-semibold text-[var(--inv-ink)]">{guestName}</p>
+              {(guestIsVip || guestTableLabel) && (
+                <p className="mt-1 text-[11px] font-semibold text-[var(--inv-accent)]">
+                  {guestIsVip ? `${copy.qrPass.vipBadge}` : ''}
+                  {guestIsVip && guestTableLabel ? ' · ' : ''}
+                  {guestTableLabel || ''}
+                </p>
+              )}
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
                 onClick={handleOpenInvitation}
                 className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-6 py-3 text-sm font-semibold text-[var(--inv-accent-contrast)] shadow-sm transition-opacity hover:opacity-95"
               >
-                <span>{data.cover.ctaText || 'Buka Undangan'}</span>
+                <span>
+                  {activeLanguage === 'en'
+                    ? copy.openInvitationDefault
+                    : data.cover.ctaText || copy.openInvitationDefault}
+                </span>
               </motion.button>
             </div>
           </>
@@ -792,10 +916,10 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               aria-label="Hitung mundur hari pernikahan"
             >
               {[
-                { label: 'Hari', value: countdown.days },
-                { label: 'Jam', value: countdown.hours },
-                { label: 'Menit', value: countdown.minutes },
-                { label: 'Detik', value: countdown.seconds },
+                { label: copy.countdown.days, value: countdown.days },
+                { label: copy.countdown.hours, value: countdown.hours },
+                { label: copy.countdown.minutes, value: countdown.minutes },
+                { label: copy.countdown.seconds, value: countdown.seconds },
               ].map((item, idx) => (
                 <StaggerItem key={item.label} index={idx} total={4}>
                   <ThemeObjectReveal
@@ -930,6 +1054,34 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               isEditorMode={isEditorMode}
               stagger={resolveBlockStagger('cover')}
               scrollContainerRef={scrollContainerRef}
+            />
+          );
+        }
+        if (isBaliCandiGate) {
+          return (
+            <BaliRevealedHero
+              data={data}
+              countdown={countdown}
+              guestName={guestName}
+              ecoMode={isEcoMode || isEditorMode}
+              isPlaying={musicPlaying}
+              onToggleAudio={handleToggleMusic}
+              onOpenQrPass={isGuestMode ? () => setQrPassOpen(true) : undefined}
+              stagger={resolveBlockStagger('cover')}
+            />
+          );
+        }
+        if (isSundaMelatiVeil) {
+          return (
+            <SundaRevealedHero
+              data={data}
+              countdown={countdown}
+              guestName={guestName}
+              ecoMode={isEcoMode || isEditorMode}
+              isPlaying={musicPlaying}
+              onToggleAudio={handleToggleMusic}
+              onOpenQrPass={isGuestMode ? () => setQrPassOpen(true) : undefined}
+              stagger={resolveBlockStagger('cover')}
             />
           );
         }
@@ -1801,6 +1953,43 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 );
               })}
             </SectionStaggerContainer>
+
+            {/* Dress Code Swatch Guide */}
+            {data.dressCode?.enabled && data.dressCode.swatches.length > 0 && (
+              <div
+                data-dress-code="true"
+                className="inv-editorial-card mt-5 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-5 text-center"
+              >
+                <p className="text-[10px] font-semibold tracking-[0.22em] text-[var(--inv-accent)] uppercase">
+                  Dress Code
+                </p>
+                <h3
+                  className="mt-1 text-xl font-semibold text-[var(--inv-ink)]"
+                  style={{ fontFamily: 'var(--inv-font-display)' }}
+                >
+                  {data.dressCode.title || 'Panduan Busana'}
+                </h3>
+                {data.dressCode.note && (
+                  <p className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-[var(--inv-ink-muted)]">
+                    {data.dressCode.note}
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
+                  {data.dressCode.swatches.map((swatch) => (
+                    <div key={swatch.id} className="flex flex-col items-center gap-1.5">
+                      <span
+                        className="h-9 w-9 rounded-full border border-black/15 shadow-sm"
+                        style={{ backgroundColor: swatch.hex }}
+                        aria-label={`Warna ${swatch.label}`}
+                      />
+                      <span className="text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                        {swatch.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         );
 
@@ -2525,6 +2714,119 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 </StaggerItem>
               )}
             </SectionStaggerContainer>
+
+            {/* Konfirmasi Kirim Hadiah / Gift Confirm Form */}
+            <div
+              data-gift-confirm="true"
+              className="inv-editorial-card mt-4 rounded-[var(--inv-radius-card)] border border-[var(--inv-border)] bg-[var(--inv-surface)] p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--inv-ink)]">
+                    Konfirmasi Tanda Kasih
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
+                    Beri tahu mempelai setelah mengirim hadiah atau transfer.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGiftFormOpen((prev) => !prev)}
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs font-semibold text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
+                >
+                  <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
+                  <span>{giftFormOpen ? 'Tutup' : 'Konfirmasi'}</span>
+                </button>
+              </div>
+
+              {giftFormOpen && (
+                <form onSubmit={handleGiftConfirmSubmit} className="mt-4 space-y-3 border-t border-[var(--inv-border)] pt-4">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                      Nama Pengirim
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={giftSender}
+                      onChange={(e) => setGiftSender(e.target.value)}
+                      placeholder="Contoh: Raka Pratama"
+                      className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                        Tujuan / Metode
+                      </label>
+                      <select
+                        value={giftMethod}
+                        onChange={(e) => setGiftMethod(e.target.value)}
+                        className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                      >
+                        {data.digital_envelope.accounts.map((acc) => (
+                          <option key={acc.id} value={acc.provider}>
+                            {acc.provider} · {acc.accountHolder.split(' ')[0]}
+                          </option>
+                        ))}
+                        <option value="Kado Fisik">Kirim Kado Fisik</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                        Nominal / Jenis Kado
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={giftAmount}
+                        onChange={(e) => setGiftAmount(e.target.value)}
+                        placeholder="Opsional (mis. Rp 500rb)"
+                        className="min-h-[44px] w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--inv-ink-muted)]">
+                      Catatan / Ucapan Singkat
+                    </label>
+                    <textarea
+                      rows={2}
+                      maxLength={240}
+                      value={giftMessage}
+                      onChange={(e) => setGiftMessage(e.target.value)}
+                      placeholder="Doa terbaik untuk mempelai..."
+                      className="w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 py-2 text-xs text-[var(--inv-ink)] outline-none focus:border-[var(--inv-accent)]"
+                    />
+                  </div>
+
+                  {giftFeedback && (
+                    <p
+                      role="status"
+                      className={`rounded-xl border px-3 py-2 text-[11px] font-medium ${
+                        giftFeedback.type === 'success'
+                          ? 'border-[var(--inv-accent)]/45 bg-[var(--inv-canvas)] text-[var(--inv-ink)]'
+                          : 'border-rose-400/50 bg-rose-950/90 text-rose-100'
+                      }`}
+                    >
+                      {giftFeedback.text}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--inv-accent)] px-4 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Kirim Konfirmasi Hadiah</span>
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         );
 
@@ -2578,7 +2880,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                     }
                     style={{ fontFamily: 'var(--inv-font-display)' }}
                   >
-                    {data.rsvp_wishes.sectionTitle}
+                    {activeLanguage === 'en'
+                      ? copy.rsvp.sectionFallbackTitle
+                      : data.rsvp_wishes.sectionTitle}
                   </h2>
                 </CinematicMaskReveal>
               </ThemeObjectReveal>
@@ -2723,7 +3027,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                     htmlFor={`rsvp-name-${mode}`}
                     className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
                   >
-                    Nama Tamu
+                    {copy.rsvp.nameLabel}
                   </label>
                   <input
                     id={`rsvp-name-${mode}`}
@@ -2731,7 +3035,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                     maxLength={60}
                     value={rsvpName}
                     onChange={(e) => setRsvpName(e.target.value)}
-                    placeholder="Contoh: Budi Santoso"
+                    placeholder={copy.rsvp.namePlaceholder}
                     className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs text-[var(--inv-ink)] placeholder:text-[var(--inv-ink-muted)]/60 focus:border-[var(--inv-accent)] focus:outline-none"
                   />
                 </div>
@@ -2742,7 +3046,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                       htmlFor={`rsvp-status-${mode}`}
                       className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
                     >
-                      Kehadiran
+                      {copy.rsvp.attendanceLabel}
                     </label>
                     <select
                       id={`rsvp-status-${mode}`}
@@ -2750,9 +3054,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                       onChange={(e) => setRsvpAttendance(e.target.value as AttendanceStatus)}
                       className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] focus:border-[var(--inv-accent)] focus:outline-none"
                     >
-                      <option value="hadir">Hadir</option>
-                      <option value="ragu">Masih Ragu</option>
-                      <option value="tidak_hadir">Berhalangan</option>
+                      <option value="hadir">{copy.rsvp.attending}</option>
+                      <option value="ragu">{copy.rsvp.maybe}</option>
+                      <option value="tidak_hadir">{copy.rsvp.declined}</option>
                     </select>
                   </div>
                   <div>
@@ -2760,7 +3064,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                       htmlFor={`rsvp-count-${mode}`}
                       className="mb-1 block text-xs font-medium text-[var(--inv-ink)]"
                     >
-                      Jumlah Tamu
+                      {copy.rsvp.guestCountLabel}
                     </label>
                     <select
                       id={`rsvp-count-${mode}`}
@@ -2769,13 +3073,53 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                       onChange={(e) => setRsvpCount(Number(e.target.value))}
                       className="w-full min-h-[44px] rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-2.5 text-xs text-[var(--inv-ink)] disabled:opacity-50 focus:border-[var(--inv-accent)] focus:outline-none"
                     >
-                      <option value={1}>1 Orang</option>
-                      <option value={2}>2 Orang</option>
-                      <option value={3}>3 Orang</option>
-                      <option value={4}>4 Orang</option>
+                      <option value={1}>1 {copy.rsvp.paxUnit}</option>
+                      <option value={2}>2 {copy.rsvp.paxUnit}</option>
+                      <option value={3}>3 {copy.rsvp.paxUnit}</option>
+                      <option value={4}>4 {copy.rsvp.paxUnit}</option>
                     </select>
                   </div>
                 </div>
+
+                {rsvpAttendance === 'hadir' && (
+                  <div>
+                    <span className="mb-1 block text-xs font-medium text-[var(--inv-ink)]">
+                      {copy.rsvp.sessionLabel}
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label={copy.rsvp.sessionLabel}
+                      className="grid grid-cols-3 gap-1.5"
+                    >
+                      {(
+                        [
+                          { id: 'akad', label: copy.rsvp.sessionAkad },
+                          { id: 'resepsi', label: copy.rsvp.sessionResepsi },
+                          { id: 'keduanya', label: copy.rsvp.sessionBoth },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = rsvpSessionChoice === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            data-testid={`rsvp-session-${opt.id}`}
+                            onClick={() => setRsvpSessionChoice(opt.id)}
+                            className={`min-h-[38px] rounded-xl border px-2 text-[11px] font-semibold transition-colors ${
+                              selected
+                                ? 'border-[var(--inv-accent)] bg-[var(--inv-accent)] text-[var(--inv-accent-contrast)]'
+                                : 'border-[var(--inv-border)] bg-[var(--inv-canvas)] text-[var(--inv-ink-muted)] hover:text-[var(--inv-ink)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
@@ -2783,7 +3127,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                       htmlFor={`rsvp-msg-${mode}`}
                       className="block text-xs font-medium text-[var(--inv-ink)]"
                     >
-                      Ucapan &amp; Doa Restu
+                      {copy.rsvp.messageLabel}
                     </label>
                     <span className="text-[11px] text-[var(--inv-ink-muted)] tabular-nums">
                       {rsvpMessage.length}/320
@@ -2795,7 +3139,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                     maxLength={320}
                     value={rsvpMessage}
                     onChange={(e) => setRsvpMessage(e.target.value)}
-                    placeholder="Tulis doa terbaik untuk kedua mempelai..."
+                    placeholder={copy.rsvp.messagePlaceholder}
                     className="w-full rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] p-3 text-xs text-[var(--inv-ink)] placeholder:text-[var(--inv-ink-muted)]/60 focus:border-[var(--inv-accent)] focus:outline-none"
                   />
                 </div>
@@ -2817,7 +3161,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--inv-accent)] px-4 py-2.5 text-xs font-semibold text-[var(--inv-accent-contrast)] transition-opacity hover:opacity-90"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Kirim Ucapan &amp; RSVP</span>
+                  <span>{copy.rsvp.submitButton}</span>
                 </motion.button>
                 </form>
               </ThemeObjectReveal>
@@ -2826,7 +3170,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             <div className="mt-4 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--inv-ink-muted)]">
                 <MessageSquareHeart className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                <span>{visibleWishes.length} Ucapan &amp; Doa</span>
+                <span>
+                  {visibleWishes.length} {copy.rsvp.wishesStat}
+                </span>
               </div>
               <SectionStaggerContainer
                 stagger={resolveBlockStagger('rsvp_wishes')}
@@ -2862,12 +3208,20 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                             </span>
                             <span className="shrink-0 text-[11px] text-[var(--inv-accent)]">
                               {wish.attendance === 'hadir'
-                                ? `Hadir (${wish.guestCount})`
+                                ? `${copy.rsvp.badgeAttending} (${wish.guestCount})`
                                 : wish.attendance === 'ragu'
-                                ? 'Masih Ragu'
-                                : 'Berhalangan'}
+                                ? copy.rsvp.badgeMaybe
+                                : copy.rsvp.badgeDeclined}
                             </span>
                           </div>
+                          {wish.attendance === 'hadir' && wish.sessionChoice && (
+                            <p className="mt-1 text-[10px] font-medium text-[var(--inv-ink-muted)]">
+                              {copy.rsvp.sessionLabel}:{' '}
+                              <span className="text-[var(--inv-accent)]">
+                                {formatSessionChoiceLabel(wish.sessionChoice, activeLanguage)}
+                              </span>
+                            </p>
+                          )}
                           <p className="mt-1.5 text-xs leading-relaxed text-[var(--inv-ink-muted)]">
                             {wish.message}
                           </p>
@@ -2961,9 +3315,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           />
         ) : null}
 
-        {/* Cover Gate Overlay (100svh) in Guest Mode — animates smoothly out while revealing content behind */}
+        {/* Cover Gate Overlay (100svh) in Guest Mode or Studio Replay */}
         <AnimatePresence>
-          {isGuestMode && !gateOpened && (
+          {(isGuestMode || replayIntroNonce > 0) && !gateOpened && (
             isRoyalGateCinematic ? (
               <motion.div
                 key="royal-gate-stage"
@@ -3048,6 +3402,48 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   ecoMode={isEcoMode}
                   onStartAudio={startAudioSync}
                   onCompleteOpen={() => setGateOpened(true)}
+                />
+              </motion.div>
+            ) : isBaliCandiGate ? (
+              <motion.div
+                key="bali-candi-gate"
+                data-testid="guest-cover-gate"
+                data-motion-profile="bali-candi-gate"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: isEcoMode ? 0.2 : 0.45, ease: EDITORIAL_EASE },
+                }}
+                className="relative z-20 w-full"
+              >
+                <BaliCandiGateCover
+                  data={data}
+                  guestName={guestName}
+                  ecoMode={isEcoMode}
+                  onAudioTriggerSync={startAudioSync}
+                  onOpenedComplete={() => setGateOpened(true)}
+                />
+              </motion.div>
+            ) : isSundaMelatiVeil ? (
+              <motion.div
+                key="sunda-melati-veil"
+                data-testid="guest-cover-gate"
+                data-motion-profile="sunda-melati-veil"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: isEcoMode ? 0.2 : 0.45, ease: EDITORIAL_EASE },
+                }}
+                className="relative z-20 w-full"
+              >
+                <SundaMelatiVeilCover
+                  data={data}
+                  guestName={guestName}
+                  ecoMode={isEcoMode}
+                  onAudioTriggerSync={startAudioSync}
+                  onOpenedComplete={() => setGateOpened(true)}
                 />
               </motion.div>
             ) : (
@@ -3348,6 +3744,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 )}
               </ThemeClosingStage>
             )}
+            {isGuestMode && <div className="h-20" aria-hidden="true" />}
           </motion.div>
         )}
 
@@ -3361,7 +3758,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             transition={{ duration: 0.3, ease: EDITORIAL_EASE }}
             onClick={handleToggleMusic}
             aria-label={musicPlaying ? 'Matikan musik latar' : 'Putar musik latar'}
-            className="fixed right-4 bottom-5 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]/95 text-[var(--inv-accent)] shadow-md backdrop-blur-sm"
+            className="fixed right-4 bottom-20 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--inv-border)] bg-[var(--inv-surface)]/95 text-[var(--inv-accent)] shadow-md backdrop-blur-sm"
           >
             {musicPlaying ? (
               <div className="relative flex items-center justify-center">
@@ -3374,7 +3771,31 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
           </motion.button>
         )}
 
-        {/* Full-Screen Gallery Lightbox (Guest Mode) */}
+        {/* Mobile Floating Bottom Quick-Nav Dock + QR Pass Trigger (Guest Mode after opening) */}
+        {isGuestMode && gateOpened && (
+          <GuestBottomDock
+            blocks={data.blocks}
+            language={activeLanguage}
+            onNavigateBlock={handleNavigateBlockFromDock}
+            onOpenQrPass={() => setQrPassOpen(true)}
+          />
+        )}
+
+        {/* Scannable QR Code E-Ticket Modal */}
+        <GuestQrPassModal
+          open={qrPassOpen}
+          onClose={() => setQrPassOpen(false)}
+          slug={slug}
+          guestName={guestName}
+          coupleTitle={coupleTitle}
+          eventDate={data.cover.eventDate}
+          venueShort={data.cover.venueShort}
+          tableLabel={guestTableLabel}
+          isVip={guestIsVip}
+          language={activeLanguage}
+        />
+
+        {/* Full-Screen Gallery Lightbox with Swipe & Tap-to-Zoom (Guest Mode) */}
         <AnimatePresence>
           {isGuestMode &&
             !data.hideCouplePhotos &&
@@ -3393,7 +3814,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 onClick={() => setLightboxIndex(null)}
                 className="fixed inset-0 z-50 flex flex-col bg-black/92 text-white backdrop-blur-sm"
               >
-                {/* Top Header Bar: Counter + Close Button */}
+                {/* Top Header Bar: Counter + Zoom + Close Button */}
                 <div
                   onClick={(e) => e.stopPropagation()}
                   className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2"
@@ -3404,21 +3825,51 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   >
                     {lightboxIndex + 1} / {galleryPhotos.length}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(null)}
-                    aria-label="Tutup"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-white/12 px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/22"
-                  >
-                    <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Tutup</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLightboxZoomed((z) => !z)}
+                      aria-label={lightboxZoomed ? 'Perkecil foto' : 'Perbesar foto'}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white/12 px-3 text-xs font-medium text-white transition-colors hover:bg-white/22"
+                    >
+                      {lightboxZoomed ? '100%' : 'Zoom'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIndex(null)}
+                      aria-label="Tutup"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-white/12 px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/22"
+                    >
+                      <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Tutup</span>
+                    </button>
+                  </div>
                 </div>
 
-                {/* Main Full-Resolution Photo Area with Skeleton Loader & Smooth Reveal */}
+                {/* Main Full-Resolution Swipeable Photo Area */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="relative flex min-h-0 flex-1 items-center justify-center px-3 py-2"
+                  onTouchStart={(e) => {
+                    lightboxTouchStartX.current = e.touches[0]?.clientX ?? null;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (lightboxTouchStartX.current === null || galleryPhotos.length <= 1) return;
+                    const endX = e.changedTouches[0]?.clientX ?? lightboxTouchStartX.current;
+                    const delta = endX - lightboxTouchStartX.current;
+                    lightboxTouchStartX.current = null;
+                    if (delta <= -45) {
+                      setLightboxIndex((curr) =>
+                        curr === null ? 0 : (curr + 1) % galleryPhotos.length
+                      );
+                    } else if (delta >= 45) {
+                      setLightboxIndex((curr) =>
+                        curr === null
+                          ? 0
+                          : (curr - 1 + galleryPhotos.length) % galleryPhotos.length
+                      );
+                    }
+                  }}
+                  className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-3 py-2"
                 >
                   <AnimatePresence>
                     {lightboxImageStatus === 'loading' && (
@@ -3478,15 +3929,16 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         `Momen ${coupleTitle} (${lightboxIndex + 1})`
                       }
                       referrerPolicy="no-referrer"
+                      onClick={() => setLightboxZoomed((z) => !z)}
                       onLoad={() => setLightboxImageStatus('loaded')}
                       onError={() => setLightboxImageStatus('error')}
                       initial={{ opacity: 0, scale: 0.975 }}
                       animate={{
                         opacity: lightboxImageStatus === 'loaded' ? 1 : 0,
-                        scale: lightboxImageStatus === 'loaded' ? 1 : 0.975,
+                        scale: lightboxImageStatus === 'loaded' ? (lightboxZoomed ? 1.4 : 1) : 0.975,
                       }}
                       transition={{ duration: 0.28, ease: EDITORIAL_EASE }}
-                      className="max-h-full max-w-full rounded-xl object-contain"
+                      className="max-h-full max-w-full cursor-pointer rounded-xl object-contain"
                     />
                   )}
                 </div>
