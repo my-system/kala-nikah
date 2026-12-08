@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type } from '@google/genai';
 import {
   ALL_THEME_IDS,
@@ -49,12 +50,32 @@ export const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/we
 export const SAFE_SLUG_REGEX = /^[a-z0-9-]{2,80}$/;
 
 export function loadFirebaseConfig(baseDir: string = process.cwd()): FirebaseClientConfig {
+  const candidates = [
+    path.resolve(baseDir, 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+
   try {
-    const raw = fs.readFileSync(path.resolve(baseDir, 'firebase-applet-config.json'), 'utf-8');
-    return JSON.parse(raw) as FirebaseClientConfig;
+    candidates.push(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../firebase-applet-config.json')
+    );
   } catch {
-    return {};
+    // Ignore when bundled in a non-file URL context
   }
+
+  for (const candidate of candidates) {
+    try {
+      const raw = fs.readFileSync(candidate, 'utf-8');
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as FirebaseClientConfig;
+      }
+    } catch {
+      // Try next candidate path
+    }
+  }
+
+  return {};
 }
 
 export function sanitizeInput(val: unknown, maxLen: number): string {

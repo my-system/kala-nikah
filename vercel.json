@@ -3,7 +3,13 @@
   "outputDirectory": "dist",
   "functions": {
     "api/invite-og.ts": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "{dist/index.html,firebase-applet-config.json}"
+    },
+    "api/ai-concierge.ts": {
+      "includeFiles": "firebase-applet-config.json"
+    },
+    "api/ai-theme-matcher.ts": {
+      "includeFiles": "firebase-applet-config.json"
     }
   },
   "rewrites": [
