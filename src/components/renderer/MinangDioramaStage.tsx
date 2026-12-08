@@ -180,6 +180,7 @@ interface MinangDioramaCoverProps {
   eventDateFormatted: string;
   venueShort: string;
   guestName?: string;
+  dearLabel?: string;
   ctaText: string;
   coverPhoto: string;
   coverObjectPos: string;
@@ -203,6 +204,7 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
   eventDateFormatted,
   venueShort,
   guestName,
+  dearLabel,
   ctaText,
   coverPhoto,
   coverObjectPos,
@@ -479,12 +481,14 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
             </div>
 
             <p className="text-[11px] text-[#764442]">
-              Kepada Yth. Bapak/Ibu/Saudara/i
+              {dearLabel || 'Kepada Yth. Bapak/Ibu/Saudara/i'}
             </p>
             <p className="mt-0.5 text-sm font-semibold text-[#4A141A] break-words">
               {guestName || 'Tamu Undangan'}
             </p>
-            <p className="text-[11px] text-[#764442] mt-0.5">Di Tempat</p>
+            {(!dearLabel || dearLabel === 'Kepada Yth. Bapak/Ibu/Saudara/i') && (
+              <p className="text-[11px] text-[#764442] mt-0.5">Di Tempat</p>
+            )}
 
             <button
               type="button"
@@ -913,7 +917,7 @@ export const MinangParallaxArchWindow: React.FC<MinangParallaxArchWindowProps> =
           style={{ y: butterflyY }}
           initial={{ opacity: 0, x: -24, rotate: -16 }}
           whileInView={{ opacity: 0.92, x: 0, rotate: -8 }}
-          viewport={{ once: false, amount: 0.15, root: scrollContainerRef }}
+          viewport={{ once: true, amount: 0.15, root: scrollContainerRef }}
           transition={{ duration: 0.9, ease: DIORAMA_EASE }}
           className="pointer-events-none absolute left-2 top-8 z-20"
         >
@@ -926,7 +930,7 @@ export const MinangParallaxArchWindow: React.FC<MinangParallaxArchWindowProps> =
           style={{ y: butterflyY }}
           initial={{ opacity: 0, x: 24, rotate: 18 }}
           whileInView={{ opacity: 0.92, x: 0, rotate: 10 }}
-          viewport={{ once: false, amount: 0.15, root: scrollContainerRef }}
+          viewport={{ once: true, amount: 0.15, root: scrollContainerRef }}
           transition={{ duration: 0.9, delay: 0.12, ease: DIORAMA_EASE }}
           className="pointer-events-none absolute right-2 top-12 z-20"
         >
@@ -1054,7 +1058,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
         style={isCalm ? undefined : { y: rumahRiseY }}
         initial={isCalm ? false : { opacity: 0.14, scale: 0.94 }}
         whileInView={{ opacity: 0.44, scale: 1 }}
-        viewport={{ once: false, amount: 0.12, root: scrollContainerRef }}
+        viewport={{ once: true, amount: 0.12, root: scrollContainerRef }}
         transition={{ duration: 0.95, ease: DIORAMA_EASE }}
         className="pointer-events-none absolute inset-x-0 bottom-0 h-64 w-full mix-blend-multiply"
       >
@@ -1070,7 +1074,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
         aria-hidden="true"
         initial={isCalm ? false : { y: 24, opacity: 0.4 }}
         whileInView={{ y: 0, opacity: 0.82 }}
-        viewport={{ once: false, amount: 0.1, root: scrollContainerRef }}
+        viewport={{ once: true, amount: 0.1, root: scrollContainerRef }}
         transition={{ duration: 0.85, ease: DIORAMA_EASE }}
         className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full mix-blend-multiply"
       >
@@ -1087,7 +1091,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
           aria-hidden="true"
           initial={{ opacity: 0, x: 26, y: 18, rotate: 20 }}
           whileInView={{ opacity: 0.95, x: 0, y: 0, rotate: 8 }}
-          viewport={{ once: false, amount: 0.2, root: scrollContainerRef }}
+          viewport={{ once: true, amount: 0.2, root: scrollContainerRef }}
           transition={{ duration: 0.9, delay: 0.15, ease: DIORAMA_EASE }}
           className="pointer-events-none absolute right-4 top-7 z-20"
         >
@@ -1241,7 +1245,7 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
         aria-hidden="true"
         initial={isCalm ? false : { x: '0%', opacity: 0.4 }}
         whileInView={{ x: '-14%', opacity: 0.65 }}
-        viewport={{ once: false, amount: 0.2, root: scrollContainerRef }}
+        viewport={{ once: true, amount: 0.2, root: scrollContainerRef }}
         transition={{ duration: 0.95, ease: DIORAMA_EASE }}
         style={{ clipPath: 'inset(0 48% 0 0)' }}
         className="pointer-events-none absolute inset-y-0 -left-10 w-[58%] h-full mix-blend-multiply"
@@ -1256,7 +1260,7 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
         aria-hidden="true"
         initial={isCalm ? false : { x: '0%', opacity: 0.4 }}
         whileInView={{ x: '14%', opacity: 0.65 }}
-        viewport={{ once: false, amount: 0.2, root: scrollContainerRef }}
+        viewport={{ once: true, amount: 0.2, root: scrollContainerRef }}
         transition={{ duration: 0.95, ease: DIORAMA_EASE }}
         style={{ clipPath: 'inset(0 0 0 48%)' }}
         className="pointer-events-none absolute inset-y-0 -right-10 w-[58%] h-full mix-blend-multiply"
@@ -1273,7 +1277,7 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
         aria-hidden="true"
         initial={isCalm ? false : { y: 36, opacity: 0.2 }}
         whileInView={{ y: 0, opacity: 0.62 }}
-        viewport={{ once: false, amount: 0.12, root: scrollContainerRef }}
+        viewport={{ once: true, amount: 0.12, root: scrollContainerRef }}
         transition={{ duration: 0.95, ease: DIORAMA_EASE }}
         className="pointer-events-none absolute inset-x-0 bottom-2 h-48 w-full mix-blend-multiply"
       >
@@ -1287,7 +1291,7 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
         aria-hidden="true"
         initial={isCalm ? false : { y: 24, scale: 0.95 }}
         whileInView={{ y: 0, scale: 1 }}
-        viewport={{ once: false, amount: 0.1, root: scrollContainerRef }}
+        viewport={{ once: true, amount: 0.1, root: scrollContainerRef }}
         transition={{ duration: 0.85, delay: 0.1, ease: DIORAMA_EASE }}
         className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full mix-blend-multiply"
       >

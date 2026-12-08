@@ -69,7 +69,6 @@ import {
   THEME_MANIFESTS,
 } from '../../data/themes';
 import {
-  buildGuestInviteUrl,
   buildGuestsCsv,
   buildWhatsAppMessage,
   buildWhatsAppShareUrl,
@@ -662,7 +661,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   };
 
   const handleCopyGuestLink = async (guest: GuestItem) => {
-    const url = buildGuestInviteUrl(domainMode, project.slug, guest.name);
+    const url = buildPublicShareUrl(project.slug, guest.name, {
+      tableLabel: guest.tableLabel,
+      isVip: guest.isVip,
+    });
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -1812,7 +1814,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             </div>
           ) : (
             filteredGuests.map((guest) => {
-              const inviteUrl = buildGuestInviteUrl(domainMode, project.slug, guest.name);
+              const inviteUrl = buildPublicShareUrl(project.slug, guest.name, {
+                tableLabel: guest.tableLabel,
+                isVip: guest.isVip,
+              });
               const waMsg = buildWhatsAppMessage(
                 currentDraft.whatsappTemplate,
                 guest.name,
@@ -2023,9 +2028,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   // Reusable Publish & WhatsApp Link Preview Simulator Panel
   const renderPublishPanel = () => {
-    const simulatedHost = domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app';
-    const previewUrl = `https://${simulatedHost}/${project.slug}`;
+    const activeHost =
+      typeof window !== 'undefined' && window.location.host ? window.location.host : 'kalanikah.id';
     const publicShareUrl = buildPublicShareUrl(project.slug);
+    const previewGuestUrl = buildPublicShareUrl(project.slug, 'Bapak Irwan');
 
     return (
       <div className="space-y-5">
@@ -2178,7 +2184,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-4 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
           >
             <Globe className="h-4 w-4 text-emerald-800" aria-hidden="true" />
-            <span>Buka Halaman Tamu ({simulatedHost})</span>
+            <span>Buka Halaman Tamu ({activeHost})</span>
           </button>
         </div>
 
@@ -2193,7 +2199,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           <p className="text-xs leading-relaxed text-neutral-600">
             Ekspor poster pengumuman hari bahagia beresolusi HD (<strong>9:16</strong> &amp;{' '}
             <strong>4:5</strong>) lengkap dengan foto sampul dan tautan{' '}
-            <span className="font-mono text-[11px]">undangnikah.app/{project.slug}</span>.
+            <span className="font-mono text-[11px]">{activeHost}/u/{project.slug}</span>.
           </p>
           <button
             type="button"
@@ -2250,7 +2256,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              Trial (cobaundang.site)
+              Trial (Ber-watermark)
             </button>
             <button
               type="button"
@@ -2261,7 +2267,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              Publik (undangnikah.app)
+              Publik (Bebas Watermark)
             </button>
           </div>
         </div>
@@ -2302,12 +2308,12 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                     {formatIndonesianDate(currentDraft.cover.eventDate)} ·{' '}
                     {currentDraft.cover.venueShort}
                   </p>
-                  <p className="mt-1 text-[10px] text-neutral-400">{simulatedHost}</p>
+                  <p className="mt-1 text-[10px] text-neutral-400">{activeHost}</p>
                 </div>
               </div>
 
               <div className="px-2 pt-2 pb-1 text-[11px] leading-relaxed text-neutral-800">
-                <p className="break-all text-emerald-900 underline">{previewUrl}?to=Bapak+Irwan</p>
+                <p className="break-all text-emerald-900 underline">{previewGuestUrl}</p>
                 <p className="mt-1">
                   Kepada Yth. Bapak Irwan, kami mengundang kehadiran Anda di hari bahagia{' '}
                   <strong>{coupleTitle}</strong>.
@@ -2550,7 +2556,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[36px] border-[1.5px] border-white/15 bg-[#121413] p-2.5 shadow-[0_28px_60px_-20px_rgba(12,38,31,0.38)]">
               <div className="mb-1.5 flex items-center justify-between rounded-t-[26px] bg-[#1C1F1D] px-4 py-1.5 text-[11px] text-[#C8CBC7]">
                 <span className="truncate font-mono">
-                  {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}/{project.slug}
+                  {(typeof window !== 'undefined' && window.location.host) || 'kalanikah.id'}/u/{project.slug}
                 </span>
                 <span className="shrink-0 font-medium text-[#7AD0A8]">Live</span>
               </div>

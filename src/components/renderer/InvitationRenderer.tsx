@@ -2557,10 +2557,10 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-[var(--inv-ink)]">
-                  Konfirmasi Tanda Kasih
+                  {copy.envelope.confirmTitle}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
-                  Beri tahu mempelai setelah mengirim hadiah atau transfer.
+                  {copy.envelope.confirmSubtitle}
                 </p>
               </div>
               <button
@@ -2569,7 +2569,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs font-semibold text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
               >
                 <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                <span>{giftFormOpen ? 'Tutup' : 'Konfirmasi'}</span>
+                <span>
+                  {giftFormOpen ? copy.qrPass.close : copy.envelope.confirmCta}
+                </span>
               </button>
             </div>
 
@@ -2748,12 +2750,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                               {isCopied ? (
                                 <>
                                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Tersalin</span>
+                                  <span>{copy.envelope.copied}</span>
                                 </>
                               ) : (
                                 <>
                                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Salin Rekening</span>
+                                  <span>{copy.envelope.copyNumber}</span>
                                 </>
                               )}
                             </motion.button>
@@ -2910,12 +2912,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                             {isCopied ? (
                               <>
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Tersalin</span>
+                                <span>{copy.envelope.copied}</span>
                               </>
                             ) : (
                               <>
                                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Salin</span>
+                                <span>{copy.envelope.copyNumber}</span>
                               </>
                             )}
                           </motion.button>
@@ -3475,7 +3477,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
                   venueShort={data.cover.venueShort}
                   guestName={guestName}
-                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  ctaText={
+                    activeLanguage === 'en'
+                      ? copy.openInvitationDefault
+                      : data.cover.ctaText || copy.openInvitationDefault
+                  }
                   coverPhoto={data.cover.coverPhoto}
                   hidePhoto={data.hideCouplePhotos}
                   cropMode={framing.cover}
@@ -3506,7 +3512,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
                   venueShort={data.cover.venueShort}
                   guestName={guestName}
-                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  ctaText={
+                    activeLanguage === 'en'
+                      ? copy.openInvitationDefault
+                      : data.cover.ctaText || copy.openInvitationDefault
+                  }
                   ecoMode={isEcoMode}
                   onStartAudio={startAudioSync}
                   onCompleteOpen={() => setGateOpened(true)}
@@ -3532,7 +3542,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   eventDateFormatted={formatShortIndonesianDate(data.cover.eventDate)}
                   venueShort={data.cover.venueShort}
                   guestName={guestName}
-                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  dearLabel={copy.dearGuest}
+                  ctaText={
+                    activeLanguage === 'en'
+                      ? copy.openInvitationDefault
+                      : data.cover.ctaText || copy.openInvitationDefault
+                  }
                   coverPhoto={data.cover.coverPhoto}
                   coverObjectPos={coverObjectPosition}
                   hideCouplePhotos={data.hideCouplePhotos}
@@ -3832,13 +3847,13 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                           </span>
                           <span className="mt-0.5 text-[10px] text-[#7A1A22]">
                             {domainMode === 'trial'
-                              ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
+                              ? 'Mode Trial · Ketuk untuk klaim Voucher 20%'
                               : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
                           </span>
                         </motion.button>
                       ) : (
                         <div className="rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442]">
-                          Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
+                          Dibuat dengan KalaNikah · kalanikah.id
                         </div>
                       )}
                     </div>
@@ -3868,13 +3883,13 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         </span>
                         <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
                           {domainMode === 'trial'
-                            ? 'cobaundang.site · Ketuk untuk klaim Voucher 20%'
+                            ? 'Mode Trial · Ketuk untuk klaim Voucher 20%'
                             : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
                         </span>
                       </motion.button>
                     ) : (
                       <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
-                        Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'cobaundang.site' : 'undangnikah.app'}
+                        Dibuat dengan KalaNikah · kalanikah.id
                       </div>
                     )}
                   </div>
