@@ -167,7 +167,8 @@ service cloud.firestore {
     // ── /invitations/{invitationId} ─────────────────────────────────────────
     match /invitations/{invitationId} {
       allow get: if isValidSlug(invitationId) && (
-        existing().status == 'published'
+        resource == null
+        || existing().status == 'published'
         || (isVerifiedUser() && existing().ownerUid == request.auth.uid)
       );
       allow list: if isVerifiedUser() && existing().ownerUid == request.auth.uid;
