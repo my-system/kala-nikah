@@ -447,7 +447,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {/* Slim Top Browser + Dynamic Notch Bar */}
                     <div className="mb-2 flex items-center justify-between gap-2 rounded-t-[26px] bg-[#1C1F1D] px-4 py-2 text-[11px] text-[#C8CBC7]">
                       <span className="truncate font-mono">
-                        undangnikah.app/{(sandboxGroom || 'bagas').toLowerCase()}-
+                        {typeof window !== 'undefined' ? window.location.host : 'kalanikah.id'}/u/
+                        {(sandboxGroom || 'bagas').toLowerCase()}-
                         {(sandboxBride || 'nadin').toLowerCase()}
                       </span>
                       <span className="shrink-0 font-medium text-[#7AD0A8]">HTTPS</span>

@@ -2228,8 +2228,8 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             )}
           </div>
           <p className="text-xs leading-relaxed text-neutral-600">
-            Aktifkan domain bersih <strong className="text-neutral-900">undangnikah.app</strong>,
-            bebas watermark, dan buka fitur QR Check-in / 3D Royal dengan sekali bayar via QRIS.
+            Aktifkan tautan publik bersih bebas watermark, dan buka fitur QR Check-in / 3D Royal
+            dengan sekali bayar via QRIS.
           </p>
           <button
             type="button"

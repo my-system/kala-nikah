@@ -589,9 +589,8 @@ export const DioramaObjectReveal: React.FC<DioramaObjectRevealProps> = ({
     return <div className={className}>{children}</div>;
   }
 
-  // Tall arch cards stay revealed once entered so long cards never blink out mid-read;
-  // smaller inner objects re-choreograph cleanly on scroll revisits!
-  const effectiveOnce = once ?? (variant === 'arch');
+  // Keep diorama objects visible once entered so headings and cards never blink back to opacity 0.
+  const effectiveOnce = once ?? true;
   const effectiveDuration =
     duration ?? (variant === 'arch' ? 0.78 : variant === 'pop' ? 0.58 : 0.68);
 
