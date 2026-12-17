@@ -14,6 +14,10 @@ export const ASSET_IMAGES = {
   dioramaMinangRumahGadang: '/src/assets/images/diorama_minang_rumah_gadang_1796611310975.jpg',
   dioramaMinangCanopy: '/src/assets/images/diorama_minang_canopy_1796611312275.jpg',
   dioramaMinangFloral: '/src/assets/images/diorama_minang_floral_1796611312906.jpg',
+  dioramaMinangMasterpiece: '/src/assets/images/minang_diorama_masterpiece_1797517448069.jpg',
+  coverIstanaKaca: '/src/assets/images/istana_kaca_couple_1797514961870.jpg',
+  istanaKacaConservatory: '/src/assets/images/istana_kaca_conservatory_1797514962381.jpg',
+  istanaKacaGallery: '/src/assets/images/istana_kaca_gallery_1797514964507.jpg',
 } as const;
 
 export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
@@ -330,7 +334,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'toile-marun',
     defaultFontPairId: 'editorial-serif',
     defaultMusicTrackId: 'talempong-minang',
-    previewImage: ASSET_IMAGES.dioramaMinangLandscape,
+    previewImage: ASSET_IMAGES.dioramaMinangMasterpiece,
     palettes: [
       { id: 'toile-marun', name: 'Toile Marun', swatches: ['#F5EADA', '#7A1A22', '#4A141A'] },
       { id: 'sogan-ranah', name: 'Sepia Sogan', swatches: ['#F4EBDD', '#784220', '#382114'] },
@@ -338,9 +342,41 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
       { id: 'beludru-marun', name: 'Beludru Malam', swatches: ['#2B0E13', '#D7AD5C', '#F9EFE4'] },
     ],
   },
+  'istana-kaca-botani': {
+    id: 'istana-kaca-botani',
+    name: 'Istana Kaca — Glasshouse 2.5D',
+    shortName: 'Istana Kaca',
+    category: 'royal',
+    badge: 'Glasshouse 2.5D',
+    tagline: 'Pintu Kaca 3D · Sunbeam Emas · Anggrek & Konservatori',
+    description:
+      'Panggung konservatori rumah kaca Victoria 2.5D yang megah: pintu kaca besi tempa terbuka 3D, bias cahaya senja prismatik, lentera kuningan berayun, dan anggrek putih mekar dengan efek parallax halus.',
+    motionProfile: 'gate-open',
+    cinematicProfile: 'glasshouse-botani',
+    archShape: 'soft-arch',
+    patternType: 'linen-botanical',
+    particlesType: 'gold-dust',
+    supports3dRoyal: false,
+    showBismillahHeader: false,
+    hidePhotosByDefault: false,
+    defaultPaletteId: 'embun-kaca',
+    defaultFontPairId: 'editorial-serif',
+    defaultMusicTrackId: 'piano-senja',
+    previewImage: ASSET_IMAGES.coverIstanaKaca,
+    palettes: [
+      { id: 'embun-kaca', name: 'Embun Konservatori', swatches: ['#112524', '#DFC286', '#F6F3EC'] },
+      { id: 'orangerie-gading', name: 'Orangerie Gading', swatches: ['#F4F1E8', '#9D7535', '#17312B'] },
+      { id: 'senja-botani', name: 'Senja Botani', swatches: ['#1C1E17', '#E4BA72', '#F8F2E7'] },
+      { id: 'malam-kristal', name: 'Malam Kristal', swatches: ['#101A24', '#DEC99B', '#F4F7FA'] },
+    ],
+  },
 };
 
 export const THEME_LIST: ThemeManifest[] = [
+  THEME_MANIFESTS['istana-kaca-botani'],
+  THEME_MANIFESTS['pendopo-cahaya-cinematic'],
+  THEME_MANIFESTS['ranah-minang-diorama'],
+  THEME_MANIFESTS['layar-kisah-cinema'],
   THEME_MANIFESTS['minimalis-japandi'],
   THEME_MANIFESTS['keraton-jawa-25d'],
   THEME_MANIFESTS['islami-syari'],
@@ -350,9 +386,6 @@ export const THEME_LIST: ThemeManifest[] = [
   THEME_MANIFESTS['adat-sunda-melati'],
   THEME_MANIFESTS['adat-bali-pawiwahan'],
   THEME_MANIFESTS['editorial-monokrom'],
-  THEME_MANIFESTS['pendopo-cahaya-cinematic'],
-  THEME_MANIFESTS['layar-kisah-cinema'],
-  THEME_MANIFESTS['ranah-minang-diorama'],
 ];
 
 export const FONT_PAIRINGS: { id: FontPairId; name: string; sample: string; displayLabel: string }[] = [
@@ -413,11 +446,11 @@ export const PRICING_PLANS: PricingPlan[] = [
     period: 'Aktif 14 hari',
     audience: 'Coba langsung sebelum bayar',
     photoLimit: 4,
-    domain: 'cobaundang.site',
+    domain: 'preview.kalanikah.id',
     features: [
       'Akses penuh editor 7 blok konten',
       'Maksimal 4 foto galeri & 1 musik latar',
-      'Subdomain uji coba cobaundang.site (ber-watermark)',
+      'Subdomain uji coba preview.kalanikah.id (ber-watermark)',
       'Simulator pratinjau tautan WhatsApp',
     ],
   },
@@ -429,9 +462,9 @@ export const PRICING_PLANS: PricingPlan[] = [
     period: 'Sekali bayar · Aktif 6 bulan',
     audience: 'Acara akad intim & keluarga',
     photoLimit: 8,
-    domain: 'undangnikah.app',
+    domain: 'kalanikah.id',
     features: [
-      'Domain bersih undangnikah.app tanpa watermark',
+      'Domain bersih kalanikah.id tanpa watermark',
       'Maksimal 8 foto galeri + 1 video YouTube/Vimeo',
       'Personalisasi nama tamu tak terbatas (?to=)',
       'Amplop digital & buku ucapan anti-spam',
@@ -446,9 +479,9 @@ export const PRICING_PLANS: PricingPlan[] = [
     audience: 'Paling banyak dipilih pasangan',
     highlight: true,
     photoLimit: 16,
-    domain: 'undangnikah.app',
+    domain: 'kalanikah.id',
     features: [
-      'Semua fitur Basic + semua 12 tema & AI Matcher',
+      'Semua fitur Basic + semua 13 tema & AI Matcher',
       'Maksimal 16 foto galeri HD otomatis kompresi',
       'Bantu Tulis AI (6 adat & budaya Indonesia)',
       'RSVP lengkap dengan QR Check-in & moderasi',

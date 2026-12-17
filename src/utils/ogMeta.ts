@@ -13,6 +13,7 @@ export const ALL_THEME_IDS: readonly ThemeId[] = [
   'pendopo-cahaya-cinematic',
   'layar-kisah-cinema',
   'ranah-minang-diorama',
+  'istana-kaca-botani',
 ] as const;
 
 export interface InvitationOgMetaInput {

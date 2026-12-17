@@ -349,9 +349,9 @@ export function slugifyCouple(groom: string, bride: string): string {
 }
 
 export function buildGuestInviteUrl(domainMode: DomainMode, slug: string, guestName: string): string {
-  const host = domainMode === 'trial' ? 'https://cobaundang.site' : 'https://undangnikah.app';
+  const host = domainMode === 'trial' ? 'https://preview.kalanikah.id' : 'https://kalanikah.id';
   const encodedGuest = encodeURIComponent(guestName.trim() || 'Tamu Undangan').replace(/%20/g, '+');
-  return `${host}/${slug || 'undangan-kami'}?to=${encodedGuest}`;
+  return `${host}/u/${slug || 'undangan-kami'}?to=${encodedGuest}`;
 }
 
 export function buildWhatsAppMessage(

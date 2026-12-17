@@ -32,6 +32,7 @@ import { ASSET_IMAGES, TIER_PHOTO_LIMITS } from '../data/themes';
 import { normalizeInvitationData } from './storage';
 import { generateGuestQrToken, GIFT_CONFIRM_LIMITS } from './qrCheckIn';
 import { compressDataUrlForCloud } from './imageResize';
+import { sanitizeVoucherLeadForCloud } from './syncPolicy';
 
 const SAFE_SLUG_REGEX = /^[a-z0-9-]+$/;
 
@@ -697,6 +698,37 @@ export async function deleteCloudGuestRecord(rawSlug: string, guestId: string): 
     await deleteDoc(doc(db, 'invitations', slug, 'guests', safeGuestId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Persists a promotional voucher lead to `/voucherLeads/{leadId}` (write-once PII dropbox).
+ */
+export async function submitCloudVoucherLead(input: {
+  contact: string;
+  code: string;
+  discountPercent: number;
+  themeId: string;
+  sourceSlug?: string;
+}): Promise<string | null> {
+  const sanitized = sanitizeVoucherLeadForCloud(input);
+  if (!sanitized) return null;
+
+  const leadId = `lead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `voucherLeads/${leadId}`;
+  try {
+    await setDoc(doc(db, 'voucherLeads', leadId), {
+      contact: sanitized.contact,
+      contactType: sanitized.contactType,
+      code: sanitized.code,
+      discountPercent: sanitized.discountPercent,
+      themeId: sanitized.themeId,
+      sourceSlug: sanitized.sourceSlug,
+      createdAt: serverTimestamp(),
+    });
+    return leadId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
 

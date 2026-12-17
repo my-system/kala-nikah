@@ -92,7 +92,7 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
                 Aktivasi Paket &amp; Pembayaran QRIS
               </h2>
               <p className="truncate text-[11px] text-neutral-500">
-                Sekali bayar · Aktif otomatis di domain undangnikah.app
+                Sekali bayar · Aktif otomatis di domain kalanikah.id
               </p>
             </div>
           </div>

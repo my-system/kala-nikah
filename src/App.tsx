@@ -46,6 +46,7 @@ import {
   signInWithGoogleCloud,
   signOutFromCloud,
   submitCloudGiftConfirmation,
+  submitCloudVoucherLead,
   submitCloudWish,
   subscribeCloudGiftConfirmations,
   subscribeCloudGuests,
@@ -55,7 +56,13 @@ import {
   syncInvitationToCloud,
   toggleCloudWishHidden,
 } from './utils/cloudSync';
-import { THEME_MANIFESTS } from './data/themes';
+import {
+  mergeCloudProjectsWithLocal,
+  normalizeCustomSlug,
+  shouldTriggerDebouncedCloudSync,
+} from './utils/syncPolicy';
+import { ASSET_IMAGES, THEME_MANIFESTS } from './data/themes';
+import { createDefaultInvitationData } from './data/defaultInvitation';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
 const LandingPage = lazy(() =>
@@ -155,8 +162,12 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const guestsRef = useRef<GuestItem[]>(guests);
   const projectIdRef = useRef<string>(project.id);
+  const cloudSyncingRef = useRef<boolean>(cloudSyncing);
+  const autoPulledUidRef = useRef<string | null>(null);
+  const lastCloudFingerprintRef = useRef<string | null>(null);
   guestsRef.current = guests;
   projectIdRef.current = project.id;
+  cloudSyncingRef.current = cloudSyncing;
 
   const isCloudSignedIn = Boolean(firebaseUser && firebaseUser.emailVerified);
   const isViewingCloudPublicInvite = Boolean(publicInviteSlug && publicCloudProject);
@@ -195,6 +206,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const unsub = subscribeFirebaseAuth((user) => {
       setFirebaseUser(user);
       setCloudAuthReady(true);
@@ -202,9 +214,32 @@ export default function App() {
         const nextSession = buildUserSessionFromFirebaseUser(user);
         setSession(nextSession);
         saveSession(nextSession);
+
+        if (user.emailVerified && autoPulledUidRef.current !== user.uid) {
+          autoPulledUidRef.current = user.uid;
+          void listOwnedCloudInvitations()
+            .then((cloudProjects) => {
+              if (!active || cloudProjects.length === 0) return;
+              setProjectsList((prev) => {
+                const merged = mergeCloudProjectsWithLocal(prev, cloudProjects);
+                saveProjectList(merged);
+                return merged;
+              });
+            })
+            .catch(() => {
+              // Keep local projects silently if offline
+            });
+        }
+      } else {
+        autoPulledUidRef.current = null;
+        setSession(null);
+        saveSession(null);
       }
     });
-    return unsub;
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   // Load public cloud invitation when `/u/:slug` or `?invite=:slug` is present
@@ -310,6 +345,74 @@ export default function App() {
     };
   }, [cloudAuthReady, isCloudSignedIn, project.cloudSyncedAt, project.slug, project.id]);
 
+  // Debounced background Cloud auto-sync for already cloud-linked invitations (quota-safe)
+  useEffect(() => {
+    if (!cloudAuthReady || !isCloudSignedIn || !project.cloudSyncedAt) {
+      return;
+    }
+
+    const fingerprint = `${project.id}:${project.slug}:${JSON.stringify(project.draftJson)}`;
+    if (lastCloudFingerprintRef.current === null) {
+      lastCloudFingerprintRef.current = fingerprint;
+      return;
+    }
+
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    if (
+      !shouldTriggerDebouncedCloudSync({
+        isCloudSignedIn,
+        cloudSyncedAt: project.cloudSyncedAt,
+        isOnline,
+        isSyncing: cloudSyncingRef.current,
+        currentFingerprint: fingerprint,
+        lastSyncedFingerprint: lastCloudFingerprintRef.current,
+      })
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled || cloudSyncingRef.current) return;
+      setCloudSyncing(true);
+      cloudSyncingRef.current = true;
+      void syncInvitationToCloud(project, false)
+        .then(({ slug, syncedAt }) => {
+          if (cancelled) return;
+          lastCloudFingerprintRef.current = fingerprint;
+          setProject((prev) => {
+            if (prev.id !== project.id) return prev;
+            const updated: InvitationProject = {
+              ...prev,
+              slug,
+              cloudSyncedAt: syncedAt,
+            };
+            saveProject(updated);
+            setProjectsList((prevList) => {
+              const nextList = upsertProjectInList(prevList, updated);
+              saveProjectList(nextList);
+              return nextList;
+            });
+            return updated;
+          });
+        })
+        .catch(() => {
+          // Stay silent during background auto-sync; user still has local save and manual sync
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setCloudSyncing(false);
+          }
+          cloudSyncingRef.current = false;
+        });
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cloudAuthReady, isCloudSignedIn, project.cloudSyncedAt, project.draftJson, project.id, project.slug]);
+
   // Sync URL navigation safely while preserving `/u/:slug` clean public URLs
   useEffect(() => {
     if (publicInviteSlug && route === 'preview') {
@@ -360,37 +463,68 @@ export default function App() {
     [checkStorage]
   );
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (): Promise<UserSession | null> => {
     try {
       const nextSession = await signInWithGoogleCloud();
       setSession(nextSession);
       checkStorage(saveSession(nextSession));
-      notify(`Berhasil masuk sebagai ${nextSession.name}. Cloud Firestore siap digunakan!`);
+
+      let cloudCount = 0;
+      try {
+        autoPulledUidRef.current = nextSession.uid ?? null;
+        const cloudProjects = await listOwnedCloudInvitations();
+        cloudCount = cloudProjects.length;
+        if (cloudProjects.length > 0) {
+          setProjectsList((prev) => {
+            const merged = mergeCloudProjectsWithLocal(prev, cloudProjects);
+            saveProjectList(merged);
+            return merged;
+          });
+        }
+      } catch {
+        // Ignore transient offline error on initial pull
+      }
+
+      notify(
+        cloudCount > 0
+          ? `Berhasil masuk sebagai ${nextSession.name}. ${cloudCount} undangan Cloud dimuat otomatis.`
+          : `Berhasil masuk sebagai ${nextSession.name}. Cloud Firestore siap digunakan!`
+      );
+      return nextSession;
     } catch (err) {
       const msg =
         err instanceof Error && err.message.includes('popup-closed')
           ? 'Login Google dibatalkan.'
           : 'Gagal masuk dengan Google. Pastikan pop-up diizinkan.';
       notify(msg, 'warning');
+      return null;
     }
   };
 
   const handleGoogleSignOut = async () => {
     try {
       await signOutFromCloud();
+      autoPulledUidRef.current = null;
+      setSession(null);
+      checkStorage(saveSession(null));
       notify('Anda telah keluar dari akun Cloud Google.');
     } catch {
       notify('Gagal keluar dari sesi Cloud.', 'warning');
     }
   };
 
-  const handleSyncCloudNow = async (publish: boolean, projectOverride?: InvitationProject) => {
+  const handleSyncCloudNow = async (
+    publish: boolean,
+    projectOverride?: InvitationProject,
+    options?: { silentSuccess?: boolean }
+  ) => {
     const targetProject = projectOverride ?? project;
-    if (!isCloudSignedIn) {
+    if (!isCloudSignedIn && !projectOverride?.ownerUid) {
       notify('Masuk dengan Google terlebih dahulu untuk menyimpan ke Cloud.', 'warning');
       return;
     }
     setCloudSyncing(true);
+    cloudSyncingRef.current = true;
     try {
       const wasFirstCloudSync = !targetProject.cloudSyncedAt;
       const { slug, syncedAt, warnings } = await syncInvitationToCloud(targetProject, publish);
@@ -400,6 +534,9 @@ export default function App() {
         ownerUid: firebaseUser?.uid ?? targetProject.ownerUid ?? null,
         cloudSyncedAt: syncedAt,
       };
+      lastCloudFingerprintRef.current = `${updatedProject.id}:${updatedProject.slug}:${JSON.stringify(
+        updatedProject.draftJson
+      )}`;
       setProject(updatedProject);
       persistProjectAndList(updatedProject);
 
@@ -411,7 +548,7 @@ export default function App() {
 
       if (warnings.length > 0) {
         notify(warnings[0], 'warning');
-      } else {
+      } else if (!options?.silentSuccess) {
         notify(
           publish
             ? `Undangan berhasil tayang online di Cloud (/u/${slug})!`
@@ -423,6 +560,7 @@ export default function App() {
       notify(msg, 'warning');
     } finally {
       setCloudSyncing(false);
+      cloudSyncingRef.current = false;
     }
   };
 
@@ -442,8 +580,9 @@ export default function App() {
   const handleCompleteOnboarding = (
     draftData: InvitationData,
     tier: TierId,
-    nextSession: UserSession
+    nextSession: UserSession | null
   ) => {
+    const resolvedOwnerUid = nextSession?.uid ?? firebaseUser?.uid ?? null;
     const nextProject: InvitationProject = {
       id: `proj-${Date.now()}`,
       slug: slugifyCouple(draftData.cover.groomNickname, draftData.cover.brideNickname),
@@ -452,7 +591,7 @@ export default function App() {
       publishedVersion: 0,
       publishedAt: null,
       updatedAt: new Date().toISOString(),
-      ownerUid: firebaseUser?.uid ?? null,
+      ownerUid: resolvedOwnerUid,
       cloudSyncedAt: null,
       draftJson: draftData,
       publishedJson: null,
@@ -461,11 +600,21 @@ export default function App() {
     setProject(nextProject);
     persistProjectAndList(nextProject);
     loadScopedCollections(nextProject.id);
-    setSession(nextSession);
-    checkStorage(saveSession(nextSession));
+    lastCloudFingerprintRef.current = null;
+    if (nextSession) {
+      setSession(nextSession);
+      checkStorage(saveSession(nextSession));
+    }
     setPublicInviteSlug('');
     setRoute('editor');
-    notify('Draf undangan Anda siap disunting di Studio KalaNikah!');
+    notify(
+      resolvedOwnerUid
+        ? 'Draf undangan siap disunting & otomatis dicadangkan ke Cloud Anda!'
+        : 'Draf undangan siap disunting di Studio (Mode Lokal).'
+    );
+    if (resolvedOwnerUid) {
+      void handleSyncCloudNow(false, nextProject, { silentSuccess: true });
+    }
     window.scrollTo({ top: 0 });
   };
 
@@ -526,10 +675,7 @@ export default function App() {
     const cloudProjects = await listOwnedCloudInvitations();
     if (cloudProjects.length > 0) {
       setProjectsList((prev) => {
-        let merged = [...prev];
-        for (const cp of cloudProjects) {
-          merged = upsertProjectInList(merged, cp);
-        }
+        const merged = mergeCloudProjectsWithLocal(prev, cloudProjects);
         saveProjectList(merged);
         return merged;
       });
@@ -548,6 +694,34 @@ export default function App() {
       persistProjectAndList(updated);
       return updated;
     });
+  };
+
+  const handleChangeCustomSlug = (rawSlug: string) => {
+    const normalized = normalizeCustomSlug(rawSlug);
+    if (!normalized) {
+      notify('Tautan slug minimal 2 karakter (huruf kecil, angka, atau tanda hubung).', 'warning');
+      return;
+    }
+    if (normalized === project.slug) return;
+
+    const wasSynced = Boolean(project.cloudSyncedAt);
+    lastCloudFingerprintRef.current = null;
+    setProject((prev) => {
+      const updated: InvitationProject = {
+        ...prev,
+        slug: normalized,
+        cloudSyncedAt: wasSynced ? null : prev.cloudSyncedAt,
+        updatedAt: new Date().toISOString(),
+      };
+      persistProjectAndList(updated);
+      return updated;
+    });
+
+    notify(
+      wasSynced
+        ? `Tautan baru /u/${normalized} diterapkan. Klik Terbitkan atau Sinkron Cloud untuk menayangkannya.`
+        : `Tautan undangan diperbarui menjadi /u/${normalized}.`
+    );
   };
 
   const handlePublishProject = () => {
@@ -699,12 +873,29 @@ export default function App() {
     setVoucherLead(lead);
     checkStorage(saveVoucherLead(lead));
     notify(`Voucher ${lead.code} (Diskon ${lead.discountPercent}%) berhasil dikunci!`);
+    void submitCloudVoucherLead({
+      contact: lead.contact,
+      code: lead.code,
+      discountPercent: lead.discountPercent,
+      themeId: voucherModalTheme || project.draftJson.themeId,
+      sourceSlug: publicInviteSlug || project.slug,
+    }).catch(() => {
+      // Local voucher remains valid even when offline
+    });
   };
 
   const handleOpenGuestDemoFromLanding = (themeId: ThemeId) => {
     const manifest = THEME_MANIFESTS[themeId] ?? THEME_MANIFESTS['minimalis-japandi'];
     const safeThemeId = manifest.id;
+    const themeDefault = createDefaultInvitationData(safeThemeId);
+    const stockAssetPaths = new Set<string>(Object.values(ASSET_IMAGES));
+
     setProject((prev) => {
+      const resolveDemoCover = (currentCover: InvitationData['cover']) =>
+        stockAssetPaths.has(currentCover.coverPhoto)
+          ? { ...currentCover, coverPhoto: themeDefault.cover.coverPhoto }
+          : currentCover;
+
       const updatedDraft: InvitationData = {
         ...prev.draftJson,
         themeId: safeThemeId,
@@ -713,6 +904,7 @@ export default function App() {
         fontPairId: manifest.defaultFontPairId,
         musicTrackId: manifest.defaultMusicTrackId,
         hideCouplePhotos: manifest.hidePhotosByDefault,
+        cover: resolveDemoCover(prev.draftJson.cover),
       };
       const updated: InvitationProject = {
         ...prev,
@@ -726,6 +918,7 @@ export default function App() {
               fontPairId: manifest.defaultFontPairId,
               musicTrackId: manifest.defaultMusicTrackId,
               hideCouplePhotos: manifest.hidePhotosByDefault,
+              cover: resolveDemoCover(prev.publishedJson.cover),
             }
           : null,
       };
@@ -787,6 +980,9 @@ export default function App() {
           initialTheme={onboardingTheme}
           initialTier={onboardingTier}
           existingSession={session}
+          isCloudSignedIn={isCloudSignedIn}
+          cloudAuthReady={cloudAuthReady}
+          onGoogleSignIn={handleGoogleSignIn}
           onBackToLanding={() => {
             setPublicInviteSlug('');
             setRoute('landing');
@@ -820,6 +1016,7 @@ export default function App() {
           onDeleteProject={handleDeleteProject}
           onSyncProjectsFromCloud={handleSyncProjectsFromCloud}
           onChangeDomainMode={handleDomainModeChange}
+          onChangeSlug={handleChangeCustomSlug}
           onUpdateDraft={handleUpdateDraft}
           onPublishProject={handlePublishProject}
           onUpgradeTier={handleUpgradeTier}
@@ -863,7 +1060,12 @@ export default function App() {
 
     return (
       <LandingPage
-        hasSavedDraft={Boolean(session)}
+        hasSavedDraft={Boolean(session) || projectsList.length > 0}
+        session={session}
+        isCloudSignedIn={isCloudSignedIn}
+        cloudAuthReady={cloudAuthReady}
+        onGoogleSignIn={handleGoogleSignIn}
+        onGoogleSignOut={handleGoogleSignOut}
         onStartOnboarding={handleStartOnboarding}
         onOpenStudio={() => {
           setPublicInviteSlug('');

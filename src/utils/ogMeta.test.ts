@@ -8,12 +8,13 @@ import {
   parseFirestoreRestInvitation,
 } from './ogMeta.ts';
 
-test('ALL_THEME_IDS contains all 12 unique KalaNikah themes', () => {
-  assert.equal(ALL_THEME_IDS.length, 12);
-  assert.equal(new Set(ALL_THEME_IDS).size, 12);
+test('ALL_THEME_IDS contains all 13 unique KalaNikah themes', () => {
+  assert.equal(ALL_THEME_IDS.length, 13);
+  assert.equal(new Set(ALL_THEME_IDS).size, 13);
   assert.ok(ALL_THEME_IDS.includes('ranah-minang-diorama'));
   assert.ok(ALL_THEME_IDS.includes('pendopo-cahaya-cinematic'));
   assert.ok(ALL_THEME_IDS.includes('layar-kisah-cinema'));
+  assert.ok(ALL_THEME_IDS.includes('istana-kaca-botani'));
 });
 
 test('escapeHtmlAttr neutralizes quotes, angle brackets, and ampersands', () => {

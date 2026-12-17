@@ -158,10 +158,10 @@ test('Countdown, Indonesian date formatter, and WhatsApp invite link builder', (
   assert.equal(slugifyCouple('Bagas', 'Nadin'), 'bagas-nadin');
 
   const trialUrl = buildGuestInviteUrl('trial', 'bagas-nadin', 'Budi Santoso');
-  assert.equal(trialUrl, 'https://cobaundang.site/bagas-nadin?to=Budi+Santoso');
+  assert.equal(trialUrl, 'https://preview.kalanikah.id/u/bagas-nadin?to=Budi+Santoso');
 
   const paidUrl = buildGuestInviteUrl('paid', 'bagas-nadin', 'Ibu Sari');
-  assert.equal(paidUrl, 'https://undangnikah.app/bagas-nadin?to=Ibu+Sari');
+  assert.equal(paidUrl, 'https://kalanikah.id/u/bagas-nadin?to=Ibu+Sari');
 
   const waText = buildWhatsAppMessage('Halo [Nama Tamu], buka [Link Undangan]', 'Budi', paidUrl);
   assert.equal(waText, `Halo Budi, buka ${paidUrl}`);

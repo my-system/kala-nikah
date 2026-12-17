@@ -56,6 +56,7 @@ const THEME_CONCEPT_MAP: Record<ThemeId, ThemeScrollConcept> = {
   'layar-kisah-cinema': 'editorial-shutter',
   'exclusive-3d-royal': 'ballroom-prism',
   'ranah-minang-diorama': 'minang-diorama',
+  'istana-kaca-botani': 'ballroom-prism',
 };
 
 const ZEN_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];

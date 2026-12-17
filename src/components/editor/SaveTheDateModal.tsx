@@ -147,9 +147,6 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
   const data = project.draftJson;
   const manifest = THEME_MANIFESTS[data.themeId];
   const formattedDate = formatIndonesianDate(data.cover.eventDate);
-  const activeHost =
-    typeof window !== 'undefined' && window.location.host ? window.location.host : 'kalanikah.id';
-  const activeShortUrl = `${activeHost}/u/${project.slug}`;
 
   const renderPoster = useCallback(async () => {
     const canvas = canvasRef.current;
@@ -299,7 +296,7 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
 
     ctx.fillStyle = palette.ink;
     ctx.font = '600 26px system-ui, -apple-system, sans-serif';
-    ctx.fillText(activeShortUrl, width / 2, pillY + 46);
+    ctx.fillText(`kalanikah.id/u/${project.slug}`, width / 2, pillY + 46);
 
     ctx.fillStyle = palette.inkMuted;
     ctx.font = '500 20px system-ui, -apple-system, sans-serif';
@@ -315,7 +312,7 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
     format,
     formattedDate,
     manifest?.shortName,
-    activeShortUrl,
+    project.slug,
     styleKey,
     subtitleText,
   ]);
@@ -499,7 +496,7 @@ export const SaveTheDateModal: React.FC<SaveTheDateModalProps> = ({ open, projec
               </div>
               <p className="mt-1 leading-relaxed">
                 Unggah poster ini ke Instagram Story lalu tempel stiker tautan ke{' '}
-                <strong>{activeShortUrl}</strong> agar sahabat mudah RSVP.
+                <strong>kalanikah.id/u/{project.slug}</strong> agar sahabat mudah RSVP.
               </p>
             </div>
           </div>

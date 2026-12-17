@@ -104,6 +104,8 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
     ? 'Panggung Gerbang Candi Bentar 2.5D aktif'
     : activeTheme.cinematicProfile === 'sunda-melati-veil'
     ? 'Panggung Tirai Ronce Melati 2.5D aktif'
+    : activeTheme.cinematicProfile === 'glasshouse-botani'
+    ? 'Panggung Istana Kaca 2.5D aktif'
     : activeTheme.supports3dRoyal
     ? 'Efek 3D Royal Ballroom aktif'
     : 'Partikel & animasi penuh aktif';
@@ -230,7 +232,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
               <button
                 type="button"
                 aria-pressed={domainMode === 'trial'}
-                title="Mode Trial (cobaundang.site)"
+                title="Mode Trial (preview.kalanikah.id)"
                 onClick={() => onChangeDomainMode('trial')}
                 className={`h-9 rounded-md px-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   domainMode === 'trial'
@@ -239,12 +241,12 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
                 }`}
               >
                 <span className="sm:hidden">Trial</span>
-                <span className="hidden sm:inline">Trial · cobaundang.site</span>
+                <span className="hidden sm:inline">Trial · preview.kalanikah.id</span>
               </button>
               <button
                 type="button"
                 aria-pressed={domainMode === 'paid'}
-                title="Mode Publik Berbayar (undangnikah.app)"
+                title="Mode Publik Berbayar (kalanikah.id)"
                 onClick={() => onChangeDomainMode('paid')}
                 className={`h-9 rounded-md px-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   domainMode === 'paid'
@@ -253,7 +255,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
                 }`}
               >
                 <span className="sm:hidden">Publik</span>
-                <span className="hidden sm:inline">Publik · undangnikah.app</span>
+                <span className="hidden sm:inline">Publik · kalanikah.id</span>
               </button>
             </div>
           </div>

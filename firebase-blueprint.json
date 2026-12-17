@@ -211,6 +211,47 @@
         }
       },
       "required": ["name", "group", "phone", "sent", "qrToken", "updatedAt"]
+    },
+    "VoucherLead": {
+      "title": "VoucherLead",
+      "description": "Write-once promotional voucher claim containing prospect WhatsApp or email (strictly isolated PII).",
+      "type": "object",
+      "properties": {
+        "contact": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 254
+        },
+        "contactType": {
+          "type": "string",
+          "enum": ["whatsapp", "email"]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "discountPercent": {
+          "type": "number"
+        },
+        "themeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "sourceSlug": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["contact", "contactType", "code", "discountPercent", "themeId", "createdAt"]
     }
   },
   "firestore": {
@@ -233,6 +274,10 @@
     "/invitations/{invitationId}/guests/{guestId}": {
       "schema": { "$ref": "#/entities/GuestRecord" },
       "description": "Owner-only guest list and QR check-in state."
+    },
+    "/voucherLeads/{leadId}": {
+      "schema": { "$ref": "#/entities/VoucherLead" },
+      "description": "Write-once voucher claim leads (PII strictly unreadable from client SDK)."
     }
   }
 }

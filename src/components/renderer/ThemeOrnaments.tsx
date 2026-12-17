@@ -251,6 +251,40 @@ export function ThemeCornerOrnament({ theme, className = '' }: CornerProps) {
     );
   }
 
+  if (theme.id === 'istana-kaca-botani') {
+    return (
+      <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
+        {/* Wrought-iron Victorian glasshouse conservatory corner scroll & orchid leaf */}
+        <path
+          d="M4 76V20C4 11.163 11.163 4 20 4H76"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeOpacity="0.78"
+        />
+        <path
+          d="M11 64V22C11 15.925 15.925 11 22 11H64"
+          stroke="currentColor"
+          strokeWidth="0.85"
+          strokeOpacity="0.46"
+        />
+        <path
+          d="M16 40C16 26 26 16 40 16"
+          stroke="currentColor"
+          strokeWidth="0.95"
+          strokeOpacity="0.65"
+        />
+        <path
+          d="M17 17C22 14 27 16 28 21C23 24 18 22 17 17Z"
+          fill="currentColor"
+          fillOpacity="0.34"
+          stroke="currentColor"
+          strokeWidth="0.8"
+        />
+        <circle cx="12" cy="12" r="2" fill="currentColor" fillOpacity="0.85" />
+      </svg>
+    );
+  }
+
   if (theme.id === 'editorial-monokrom' || theme.id === 'layar-kisah-cinema') {
     return (
       <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
@@ -567,6 +601,30 @@ function ThemeSectionDividerSvg({ theme }: { theme: ThemeManifest }) {
         />
         <circle cx="91" cy="13" r="1.6" fill="currentColor" fillOpacity="0.8" />
         <circle cx="129" cy="13" r="1.6" fill="currentColor" fillOpacity="0.8" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'istana-kaca-botani') {
+    return (
+      <svg
+        viewBox="0 0 220 28"
+        fill="none"
+        aria-hidden="true"
+        className="mx-auto my-3 h-6 w-48 text-[var(--inv-accent)]"
+      >
+        <line x1="8" y1="16" x2="82" y2="16" stroke="currentColor" strokeWidth="0.85" strokeOpacity="0.48" />
+        <line x1="138" y1="16" x2="212" y2="16" stroke="currentColor" strokeWidth="0.85" strokeOpacity="0.48" />
+        <path
+          d="M92 20 C94 9 101 4 110 4 C119 4 126 9 128 20 Z"
+          stroke="currentColor"
+          strokeWidth="1.1"
+          fill="currentColor"
+          fillOpacity="0.14"
+        />
+        <line x1="110" y1="4" x2="110" y2="20" stroke="currentColor" strokeWidth="0.8" strokeOpacity="0.65" />
+        <circle cx="88" cy="16" r="1.6" fill="currentColor" fillOpacity="0.8" />
+        <circle cx="132" cy="16" r="1.6" fill="currentColor" fillOpacity="0.8" />
       </svg>
     );
   }

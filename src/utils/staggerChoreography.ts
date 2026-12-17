@@ -114,6 +114,7 @@ function clampNumber(value: number, min: number, max: number): number {
 export function resolveThemeStaggerPreset(themeId?: ThemeId): ResolvedStaggerPreset {
   switch (themeId) {
     case 'pendopo-cahaya-cinematic':
+    case 'istana-kaca-botani':
     case 'keraton-jawa-25d':
     case 'exclusive-3d-royal':
       return 'ceremonial';

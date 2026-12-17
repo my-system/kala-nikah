@@ -36,6 +36,7 @@ export function createDefaultInvitationData(themeId: ThemeId = 'minimalis-japand
     'pendopo-cahaya-cinematic': ASSET_IMAGES.coverKeraton,
     'layar-kisah-cinema': ASSET_IMAGES.coverJapandi,
     'ranah-minang-diorama': ASSET_IMAGES.coverMinang,
+    'istana-kaca-botani': ASSET_IMAGES.coverIstanaKaca,
   };
   const coverPhoto = coverPhotoMap[safeThemeId] || ASSET_IMAGES.coverJapandi;
 

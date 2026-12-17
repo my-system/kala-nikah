@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
   Image as ImageIcon,
   Languages,
   Layers,
+  Link2,
   LogIn,
   LogOut,
   MessageCircle,
@@ -69,6 +71,7 @@ import {
   THEME_MANIFESTS,
 } from '../../data/themes';
 import {
+  buildGuestInviteUrl,
   buildGuestsCsv,
   buildWhatsAppMessage,
   buildWhatsAppShareUrl,
@@ -77,12 +80,12 @@ import {
   parseBulkGuestLines,
   pushHistory,
   redoHistory,
-  slugifyCouple,
   undoHistory,
 } from '../../utils/validators';
 import { weddingAudio } from '../../utils/audioEngine';
 import { findGuestForCheckIn, generateGuestQrToken } from '../../utils/qrCheckIn';
 import { buildPublicShareUrl } from '../../utils/cloudSync';
+import { normalizeCustomSlug, resolveAutosaveSlug } from '../../utils/syncPolicy';
 import { buildCommitteeReportHtml, computeWeddingAnalytics } from '../../utils/analytics';
 import { InvitationRenderer } from '../renderer/InvitationRenderer';
 import { BlockEditorForm } from '../blocks/BlockEditorForm';
@@ -128,7 +131,7 @@ interface StudioEditorProps {
   cloudAuthReady: boolean;
   isCloudSignedIn: boolean;
   cloudSyncing: boolean;
-  onGoogleSignIn: () => Promise<void>;
+  onGoogleSignIn: () => Promise<UserSession | null | void>;
   onGoogleSignOut: () => Promise<void>;
   onSyncCloudNow: (publish: boolean) => Promise<void>;
   onSelectProject: (project: InvitationProject) => void;
@@ -137,6 +140,7 @@ interface StudioEditorProps {
   onDeleteProject: (projectId: string) => void;
   onSyncProjectsFromCloud: () => Promise<number>;
   onChangeDomainMode: (mode: DomainMode) => void;
+  onChangeSlug?: (nextSlug: string) => void;
   onUpdateDraft: (nextDraft: InvitationData, nextSlug?: string) => void;
   onPublishProject: () => void;
   onUpgradeTier: (nextTier: TierId, paidAmount: number) => void;
@@ -170,6 +174,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   onDeleteProject,
   onSyncProjectsFromCloud,
   onChangeDomainMode,
+  onChangeSlug,
   onUpdateDraft,
   onPublishProject,
   onUpgradeTier,
@@ -184,6 +189,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   const [activeTab, setActiveTab] = useState<EditorTab>('konten');
   const [history, setHistory] = useState(() => createHistory(project.draftJson));
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+  const [slugInput, setSlugInput] = useState(project.slug);
 
   // Contextual editing state
   const [activeBlockId, setActiveBlockId] = useState<BlockType | null>(null);
@@ -260,6 +266,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     }
   }, [project.id, project.draftJson]);
 
+  useEffect(() => {
+    setSlugInput(project.slug);
+  }, [project.slug, project.id]);
+
   const flushPendingAutosave = (markSaved = true) => {
     if (autosaveTimerRef.current !== null) {
       window.clearTimeout(autosaveTimerRef.current);
@@ -267,9 +277,12 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     }
     if (!hasPendingSaveRef.current) return;
     const draftToSave = latestDraftRef.current;
-    const nextSlug = slugifyCouple(
+    const isSlugLocked = project.status === 'published' || Boolean(project.cloudSyncedAt);
+    const nextSlug = resolveAutosaveSlug(
+      project.slug,
       draftToSave.cover.groomNickname,
-      draftToSave.cover.brideNickname
+      draftToSave.cover.brideNickname,
+      isSlugLocked
     );
     hasPendingSaveRef.current = false;
     onUpdateDraftRef.current(draftToSave, nextSlug);
@@ -661,10 +674,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   };
 
   const handleCopyGuestLink = async (guest: GuestItem) => {
-    const url = buildPublicShareUrl(project.slug, guest.name, {
-      tableLabel: guest.tableLabel,
-      isVip: guest.isVip,
-    });
+    const url = buildGuestInviteUrl(domainMode, project.slug, guest.name);
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -876,7 +886,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
       <div>
         <h2 className="text-sm font-semibold text-neutral-950">
-          12 Tema Undangan (Ganti 1-Klik)
+          13 Tema Undangan (Ganti 1-Klik)
         </h2>
         <p className="mt-0.5 text-xs text-neutral-500">
           Semua data acara, foto, dan rekening tetap aman saat Anda berganti tema.
@@ -1814,10 +1824,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             </div>
           ) : (
             filteredGuests.map((guest) => {
-              const inviteUrl = buildPublicShareUrl(project.slug, guest.name, {
-                tableLabel: guest.tableLabel,
-                isVip: guest.isVip,
-              });
+              const inviteUrl = buildGuestInviteUrl(domainMode, project.slug, guest.name);
               const waMsg = buildWhatsAppMessage(
                 currentDraft.whatsappTemplate,
                 guest.name,
@@ -2028,10 +2035,13 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   // Reusable Publish & WhatsApp Link Preview Simulator Panel
   const renderPublishPanel = () => {
-    const activeHost =
-      typeof window !== 'undefined' && window.location.host ? window.location.host : 'kalanikah.id';
+    const simulatedHost = domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id';
+    const previewUrl = `https://${simulatedHost}/u/${project.slug}`;
     const publicShareUrl = buildPublicShareUrl(project.slug);
-    const previewGuestUrl = buildPublicShareUrl(project.slug, 'Bapak Irwan');
+    const isLiveSlugLocked = project.status === 'published' || Boolean(project.cloudSyncedAt);
+    const normalizedSlugCandidate = normalizeCustomSlug(slugInput);
+    const hasSlugDraftChange =
+      Boolean(normalizedSlugCandidate) && normalizedSlugCandidate !== project.slug;
 
     return (
       <div className="space-y-5">
@@ -2138,6 +2148,74 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           )}
         </div>
 
+        {/* Custom Invitation Link (Slug) & Live Protection Card */}
+        {onChangeSlug && (
+          <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-2.5">
+            <label
+              htmlFor="studio-custom-slug-input"
+              className="flex items-center gap-1.5 text-xs font-semibold text-neutral-950"
+            >
+              <Link2 className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+              <span>Alamat Tautan Undangan (Slug)</span>
+            </label>
+            <div className="flex items-center overflow-hidden rounded-xl border border-neutral-200 bg-[#FAFAFA] focus-within:border-emerald-800 focus-within:bg-white">
+              <span className="shrink-0 border-r border-neutral-200 bg-neutral-100/80 px-2.5 py-2.5 font-mono text-[11px] text-neutral-500">
+                kalanikah.id/u/
+              </span>
+              <input
+                id="studio-custom-slug-input"
+                data-testid="custom-slug-input"
+                type="text"
+                value={slugInput}
+                onChange={(e) => setSlugInput(e.target.value)}
+                placeholder="bagas-nadin"
+                className="min-h-[40px] min-w-0 flex-1 bg-transparent px-2.5 font-mono text-xs text-neutral-900 focus:outline-none"
+              />
+            </div>
+
+            {hasSlugDraftChange && isLiveSlugLocked && (
+              <div
+                role="alert"
+                data-testid="slug-change-warning"
+                className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <span>
+                  Undangan ini sudah aktif di <strong>/u/{project.slug}</strong>. Mengubah slug akan
+                  membuat tautan baru <strong>/u/{normalizedSlugCandidate}</strong> dan tautan lama
+                  tidak lagi terhubung dengan draf ini.
+                </span>
+              </div>
+            )}
+
+            {!normalizedSlugCandidate && slugInput.trim().length > 0 && (
+              <p className="text-[11px] text-amber-700">
+                Gunakan minimal 2 karakter huruf kecil, angka, atau tanda hubung (-).
+              </p>
+            )}
+
+            {hasSlugDraftChange && normalizedSlugCandidate && (
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  data-testid="apply-slug-btn"
+                  onClick={() => onChangeSlug(normalizedSlugCandidate)}
+                  className="inline-flex min-h-[38px] flex-1 items-center justify-center rounded-xl bg-emerald-900 px-3 text-xs font-semibold text-white hover:bg-emerald-800"
+                >
+                  {isLiveSlugLocked ? 'Terapkan Tautan Baru' : 'Simpan Tautan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlugInput(project.slug)}
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                >
+                  Batal
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Draft vs Published Isolation Card */}
         <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
@@ -2184,7 +2262,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-4 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
           >
             <Globe className="h-4 w-4 text-emerald-800" aria-hidden="true" />
-            <span>Buka Halaman Tamu ({activeHost})</span>
+            <span>Buka Halaman Tamu ({simulatedHost})</span>
           </button>
         </div>
 
@@ -2199,7 +2277,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           <p className="text-xs leading-relaxed text-neutral-600">
             Ekspor poster pengumuman hari bahagia beresolusi HD (<strong>9:16</strong> &amp;{' '}
             <strong>4:5</strong>) lengkap dengan foto sampul dan tautan{' '}
-            <span className="font-mono text-[11px]">{activeHost}/u/{project.slug}</span>.
+            <span className="font-mono text-[11px]">kalanikah.id/u/{project.slug}</span>.
           </p>
           <button
             type="button"
@@ -2228,8 +2306,8 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             )}
           </div>
           <p className="text-xs leading-relaxed text-neutral-600">
-            Aktifkan tautan publik bersih bebas watermark, dan buka fitur QR Check-in / 3D Royal
-            dengan sekali bayar via QRIS.
+            Aktifkan domain bersih <strong className="text-neutral-900">kalanikah.id</strong>,
+            bebas watermark, dan buka fitur QR Check-in / 3D Royal dengan sekali bayar via QRIS.
           </p>
           <button
             type="button"
@@ -2256,7 +2334,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              Trial (Ber-watermark)
+              Trial (preview.kalanikah.id)
             </button>
             <button
               type="button"
@@ -2267,7 +2345,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              Publik (Bebas Watermark)
+              Publik (kalanikah.id)
             </button>
           </div>
         </div>
@@ -2308,12 +2386,12 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                     {formatIndonesianDate(currentDraft.cover.eventDate)} ·{' '}
                     {currentDraft.cover.venueShort}
                   </p>
-                  <p className="mt-1 text-[10px] text-neutral-400">{activeHost}</p>
+                  <p className="mt-1 text-[10px] text-neutral-400">{simulatedHost}</p>
                 </div>
               </div>
 
               <div className="px-2 pt-2 pb-1 text-[11px] leading-relaxed text-neutral-800">
-                <p className="break-all text-emerald-900 underline">{previewGuestUrl}</p>
+                <p className="break-all text-emerald-900 underline">{previewUrl}?to=Bapak+Irwan</p>
                 <p className="mt-1">
                   Kepada Yth. Bapak Irwan, kami mengundang kehadiran Anda di hari bahagia{' '}
                   <strong>{coupleTitle}</strong>.
@@ -2366,12 +2444,51 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {!isCloudSignedIn ? (
+            <button
+              type="button"
+              data-testid="header-google-signin-btn"
+              disabled={!cloudAuthReady}
+              onClick={() => void onGoogleSignIn()}
+              aria-label="Masuk dengan akun Google"
+              title="Masuk dengan akun Google untuk Cloud & RSVP online"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-800 hover:border-emerald-700 hover:text-emerald-900 disabled:opacity-50 whitespace-nowrap sm:h-11 lg:hidden"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+              <span className="hidden sm:inline">Masuk Google</span>
+            </button>
+          ) : (
+            <span
+              title={session?.email || 'Cloud Aktif'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-900 sm:h-11 sm:w-auto sm:px-2.5 lg:hidden"
+            >
+              <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            </span>
+          )}
           <button
             type="button"
             data-testid="open-projects-dashboard-btn"
             onClick={() => setProjectsOpen(true)}
+            aria-label="Kelola semua proyek undangan"
             title="Kelola Semua Undangan (Multi-Proyek)"
-            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap"
+            className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap sm:h-11 sm:w-auto sm:px-2.5"
           >
             <FolderKanban className="h-3.5 w-3.5 text-emerald-800 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Proyek ({projects.length})</span>
@@ -2383,7 +2500,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             onClick={handleUndo}
             aria-label="Urungkan perubahan terakhir"
             title="Urungkan (Undo)"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-35"
+            className="flex h-10 w-9 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-35 sm:h-11 sm:w-11"
           >
             <Undo2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -2393,14 +2510,14 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             onClick={handleRedo}
             aria-label="Ulangi perubahan"
             title="Ulangi (Redo)"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-35"
+            className="hidden h-11 w-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-35 sm:flex"
           >
             <Redo2 className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={handleOpenGuestPreviewClick}
-            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-900 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap sm:px-3.5"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-900 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap sm:h-11 sm:px-3.5"
           >
             <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Pratinjau</span>
@@ -2423,14 +2540,14 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   data-testid="sidebar-google-signin"
                   disabled={!cloudAuthReady}
                   onClick={() => void onGoogleSignIn()}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-[#FAFAFA] px-2 text-[11px] font-semibold text-neutral-800 hover:border-emerald-700 hover:text-emerald-900 disabled:opacity-50"
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border border-neutral-200 bg-[#FAFAFA] px-2.5 text-[11px] font-semibold text-neutral-800 hover:border-emerald-700 hover:text-emerald-900 disabled:opacity-50"
                 >
-                  <LogIn className="h-3 w-3" aria-hidden="true" />
-                  <span>Cloud</span>
+                  <LogIn className="h-3 w-3 text-emerald-800" aria-hidden="true" />
+                  <span>Masuk Google</span>
                 </button>
               )}
               <span className="truncate text-[11px]">
-                {session ? session.email : 'Mode Lokal'}
+                {isCloudSignedIn && session ? session.email : 'Mode Lokal'}
               </span>
             </div>
             <button
@@ -2556,7 +2673,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[36px] border-[1.5px] border-white/15 bg-[#121413] p-2.5 shadow-[0_28px_60px_-20px_rgba(12,38,31,0.38)]">
               <div className="mb-1.5 flex items-center justify-between rounded-t-[26px] bg-[#1C1F1D] px-4 py-1.5 text-[11px] text-[#C8CBC7]">
                 <span className="truncate font-mono">
-                  {(typeof window !== 'undefined' && window.location.host) || 'kalanikah.id'}/u/{project.slug}
+                  {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}/u/{project.slug}
                 </span>
                 <span className="shrink-0 font-medium text-[#7AD0A8]">Live</span>
               </div>
@@ -2564,7 +2681,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               <div
                 ref={liveCanvasScrollRef}
                 data-testid="studio-live-canvas"
-                className="max-h-[calc(100dvh-205px)] overflow-y-auto rounded-[24px] bg-white lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
+                className="phone-screen-scroll max-h-[calc(100dvh-205px)] overflow-y-auto overflow-x-hidden rounded-[24px] bg-[#0B0F0E] lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
               >
                 <InvitationRenderer
                   data={currentDraft}

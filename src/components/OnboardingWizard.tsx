@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Loader2,
   Lock,
   Sparkles,
   Upload,
@@ -18,16 +19,21 @@ import type {
 import { ASSET_IMAGES, THEME_LIST, THEME_MANIFESTS } from '../data/themes';
 import { createDefaultInvitationData } from '../data/defaultInvitation';
 import { downscaleImageFile } from '../utils/imageResize';
+import { useModalA11y } from '../hooks/useModalA11y';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { PendopoGununganEmblem } from './renderer/CinematicStage';
+import { IstanaKacaDomeCrest } from './renderer/IstanaKacaStage';
 import { AiThemeMatcherModal } from './editor/AiThemeMatcherModal';
 
 interface OnboardingWizardProps {
   initialTheme: ThemeId;
   initialTier: TierId;
   existingSession: UserSession | null;
+  isCloudSignedIn: boolean;
+  cloudAuthReady: boolean;
+  onGoogleSignIn: () => Promise<UserSession | null>;
   onBackToLanding: () => void;
-  onComplete: (data: InvitationData, tier: TierId, session: UserSession) => void;
+  onComplete: (data: InvitationData, tier: TierId, session: UserSession | null) => void;
   onNotify?: (message: string) => void;
 }
 
@@ -35,6 +41,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   initialTheme,
   initialTier,
   existingSession,
+  isCloudSignedIn,
+  cloudAuthReady,
+  onGoogleSignIn,
   onBackToLanding,
   onComplete,
   onNotify,
@@ -64,14 +73,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [uploading, setUploading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Step 3: Delayed 1-Click Google Sign-In Modal
+  // Step 3: Delayed 1-Click Firebase Google Sign-In Modal
   const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [googleEmailInput, setGoogleEmailInput] = useState(
-    existingSession?.email || 'bagas.nadin@gmail.com'
-  );
-  const [googleNameInput, setGoogleNameInput] = useState(
-    existingSession?.name || 'Bagas Pradipta'
-  );
+  const [signingInGoogle, setSigningInGoogle] = useState(false);
+  const [googleAuthHint, setGoogleAuthHint] = useState<string | null>(null);
+
+  useModalA11y(showGoogleModal, () => {
+    if (!signingInGoogle) setShowGoogleModal(false);
+  });
 
   const previewData = useMemo<InvitationData>(() => {
     const base = createDefaultInvitationData(selectedTheme);
@@ -161,22 +170,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setStep(3);
   };
 
-  const finalizeSignIn = (email: string, name: string) => {
-    const cleanName = name.trim() || `${groomNickname} & ${brideNickname}`;
-    const initials = cleanName
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((p) => p.charAt(0).toUpperCase())
-      .join('');
+  const handleRealGoogleSignIn = async () => {
+    if (signingInGoogle) return;
+    setGoogleAuthHint(null);
+    setSigningInGoogle(true);
+    try {
+      const signedSession = await onGoogleSignIn();
+      if (signedSession) {
+        setShowGoogleModal(false);
+        onComplete(previewData, initialTier, signedSession);
+      } else {
+        setGoogleAuthHint(
+          'Pop-up Google ditutup atau diblokir peramban. Izinkan pop-up lalu coba lagi, atau lanjutkan dalam Mode Lokal.'
+        );
+      }
+    } finally {
+      setSigningInGoogle(false);
+    }
+  };
 
-    const session: UserSession = {
-      email: email.trim() || 'pasangan@kalanikah.id',
-      name: cleanName,
-      avatarInitials: initials || 'KN',
-      signedInAt: new Date().toISOString(),
-    };
+  const handleContinueLocalMode = () => {
     setShowGoogleModal(false);
-    onComplete(previewData, initialTier, session);
+    onComplete(previewData, initialTier, null);
   };
 
   return (
@@ -218,7 +233,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   Tema mana yang paling sesuai dengan hari bahagia Anda?
                 </h1>
                 <p className="mt-2 text-sm text-neutral-600">
-                  Pilih langsung dari 12 tema kurasi atau biarkan AI mencocokkan warna dari foto
+                  Pilih langsung dari 13 tema kurasi atau biarkan AI mencocokkan warna dari foto
                   pre-wedding Anda.
                 </p>
               </div>
@@ -406,6 +421,31 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           <div className="relative z-10 mt-10 rounded-md bg-[#FFFBF4]/84 px-3 py-1 backdrop-blur-[2px] border border-[#7A1A22]/20">
                             <span className="font-editorial text-xl text-[#4A141A]">Ranah Minang</span>
                           </div>
+                        </div>
+                      ) : theme.id === 'istana-kaca-botani' ? (
+                        <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#102524] p-4 text-center text-[#F6F3EC]">
+                          <img
+                            src={ASSET_IMAGES.istanaKacaConservatory}
+                            alt={`Thumbnail tema ${theme.name}`}
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 h-full w-full object-cover object-center opacity-65"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#102524]/70 via-[#102524]/40 to-[#102524]/85"
+                          />
+                          <div className="pointer-events-none absolute inset-y-2.5 left-2.5 right-1/2 mr-0.5 rounded-tl-md border border-[#DFC286]/40" />
+                          <div className="pointer-events-none absolute inset-y-2.5 left-1/2 right-2.5 ml-0.5 rounded-tr-md border border-[#DFC286]/40" />
+                          {theme.badge && (
+                            <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 rounded-md border border-[#DFC286]/50 bg-[#102524]/90 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#DFC286]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                          <IstanaKacaDomeCrest className="relative z-10 h-10 w-13 text-[#DFC286]" />
+                          <span className="relative z-10 mt-1.5 font-editorial text-2xl text-[#F8F5EE]">
+                            Istana Kaca
+                          </span>
                         </div>
                       ) : (
                         <img
@@ -609,8 +649,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </p>
             </div>
 
-            <div className="w-full max-w-[390px] overflow-hidden rounded-[32px] border border-neutral-300 bg-neutral-900 p-2 shadow-xl">
-              <div className="h-[560px] overflow-y-auto rounded-[24px] bg-white">
+            <div className="w-full max-w-[390px] overflow-hidden rounded-[36px] border border-neutral-300 bg-[#0B0D0C] p-2 shadow-xl">
+              <div className="phone-screen-scroll h-[560px] overflow-y-auto overflow-x-hidden rounded-[26px] bg-[#0B0F0E]">
                 <InvitationRenderer
                   data={previewData}
                   mode="sandbox"
@@ -629,17 +669,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           <div className="mx-auto flex max-w-xl items-center justify-center">
             <button
               type="button"
-              onClick={() => setShowGoogleModal(true)}
+              onClick={() => {
+                if (isCloudSignedIn && existingSession) {
+                  onComplete(previewData, initialTier, existingSession);
+                } else {
+                  setGoogleAuthHint(null);
+                  setShowGoogleModal(true);
+                }
+              }}
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-800 sm:text-sm"
             >
-              <span>Simpan &amp; Dapatkan Link Uji Coba 14 Hari (Gratis)</span>
+              <span>
+                {isCloudSignedIn
+                  ? 'Buka Draf di Studio Editor'
+                  : 'Simpan & Dapatkan Link Uji Coba 14 Hari (Gratis)'}
+              </span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </div>
       )}
 
-      {/* 1-Click Google Sign-In Modal */}
+      {/* 1-Click Real Firebase Google Sign-In Modal */}
       {showGoogleModal && (
         <div
           role="dialog"
@@ -654,15 +705,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   Simpan Draf Undangan Anda
                 </h2>
                 <p className="mt-1 text-xs text-neutral-600">
-                  Masuk sekali klik dengan akun Google agar draf {groomNickname} &amp;{' '}
-                  {brideNickname} tersimpan aman di Studio Editor.
+                  Masuk dengan akun Google agar draf {groomNickname} &amp; {brideNickname}, RSVP
+                  tamu, dan tautan undangan tersimpan aman di Cloud Firebase.
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Tutup jendela masuk Google"
+                disabled={signingInGoogle}
                 onClick={() => setShowGoogleModal(false)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-neutral-500 hover:bg-neutral-100"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -671,74 +723,64 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div className="mt-5 space-y-3">
               <button
                 type="button"
-                onClick={() => finalizeSignIn(googleEmailInput, googleNameInput)}
-                className="flex min-h-[52px] w-full items-center justify-between rounded-xl border border-neutral-300 bg-white px-4 text-left transition-colors hover:border-emerald-800 hover:bg-emerald-50/40"
+                data-testid="onboarding-google-signin-btn"
+                disabled={!cloudAuthReady || signingInGoogle}
+                onClick={() => void handleRealGoogleSignIn()}
+                className="flex min-h-[52px] w-full items-center justify-between rounded-xl border border-neutral-300 bg-white px-4 text-left transition-colors hover:border-emerald-800 hover:bg-emerald-50/40 disabled:opacity-50"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    />
-                  </svg>
+                  {signingInGoogle ? (
+                    <Loader2 className="h-5 w-5 shrink-0 animate-spin text-emerald-800" aria-hidden="true" />
+                  ) : (
+                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                      />
+                    </svg>
+                  )}
                   <div className="min-w-0">
                     <span className="block text-sm font-semibold text-neutral-900">
-                      Lanjutkan dengan Google
+                      {signingInGoogle ? 'Menghubungkan ke Google...' : 'Lanjutkan dengan Google'}
                     </span>
                     <span className="block truncate text-xs text-neutral-500">
-                      {googleNameInput} · {googleEmailInput}
+                      Login Firebase Auth · Sinkron Cloud &amp; RSVP Online
                     </span>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 text-neutral-400" aria-hidden="true" />
               </button>
 
+              {googleAuthHint && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900"
+                >
+                  {googleAuthHint}
+                </p>
+              )}
+
               <button
                 type="button"
-                onClick={() =>
-                  finalizeSignIn(
-                    'tamu.lokal@kalanikah.id',
-                    `${groomNickname.trim() || 'Bagas'} & ${brideNickname.trim() || 'Nadin'}`
-                  )
-                }
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-xs font-semibold text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-950"
+                data-testid="onboarding-local-mode-btn"
+                disabled={signingInGoogle}
+                onClick={handleContinueLocalMode}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-xs font-semibold text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-950 disabled:opacity-40"
               >
-                Lewati dulu, langsung sunting di Studio
+                Lewati dulu, lanjut dalam Mode Lokal
               </button>
-
-              <div className="space-y-2.5 rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3.5">
-                <span className="block text-[11px] font-medium text-neutral-500">
-                  Atau gunakan email Google lainnya:
-                </span>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    aria-label="Nama akun Google"
-                    type="text"
-                    value={googleNameInput}
-                    onChange={(e) => setGoogleNameInput(e.target.value)}
-                    className="min-h-[44px] rounded-lg border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:border-emerald-800 focus:outline-none"
-                  />
-                  <input
-                    aria-label="Alamat email Google"
-                    type="email"
-                    value={googleEmailInput}
-                    onChange={(e) => setGoogleEmailInput(e.target.value)}
-                    className="min-h-[44px] rounded-lg border border-neutral-200 bg-white px-3 text-xs text-neutral-900 focus:border-emerald-800 focus:outline-none"
-                  />
-                </div>
-              </div>
 
               <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-neutral-500">
                 <Lock className="h-3 w-3 text-emerald-800" aria-hidden="true" />

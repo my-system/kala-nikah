@@ -10,7 +10,8 @@ export type ThemeId =
   | 'editorial-monokrom'
   | 'pendopo-cahaya-cinematic'
   | 'layar-kisah-cinema'
-  | 'ranah-minang-diorama';
+  | 'ranah-minang-diorama'
+  | 'istana-kaca-botani';
 
 export type ThemeCategory = 'adat' | 'modern' | 'islami' | 'royal';
 
@@ -20,7 +21,8 @@ export type CinematicProfile =
   | 'editorial-cinema'
   | 'minang-diorama'
   | 'bali-candi-gate'
-  | 'sunda-melati-veil';
+  | 'sunda-melati-veil'
+  | 'glasshouse-botani';
 
 export type AnimationTempo = 'cinematic' | 'elegant' | 'brisk';
 

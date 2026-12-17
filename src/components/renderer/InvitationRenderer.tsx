@@ -96,6 +96,12 @@ import {
 import { BaliCandiGateCover, BaliRevealedHero } from './BaliCandiStage';
 import { SundaMelatiVeilCover, SundaRevealedHero } from './SundaMelatiStage';
 import {
+  IstanaKacaClosingStage,
+  IstanaKacaCover,
+  IstanaKacaRevealedHero,
+  IstanaKacaSunbeamBackdrop,
+} from './IstanaKacaStage';
+import {
   ThemeClosingStage,
   ThemeObjectReveal,
   ThemeScrollTimelineSpine,
@@ -245,6 +251,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   const isMinangDiorama = theme.cinematicProfile === 'minang-diorama';
   const isBaliCandiGate = theme.cinematicProfile === 'bali-candi-gate';
   const isSundaMelatiVeil = theme.cinematicProfile === 'sunda-melati-veil';
+  const isGlasshouseBotani = theme.cinematicProfile === 'glasshouse-botani';
   const enableDioramaObjects = !isEditorMode && !isEcoMode;
   const enableThemeScrollMotion = !isEditorMode && !isEcoMode && !isMinangDiorama;
   const enableMotionReveal = isGuestMode && !isEcoMode;
@@ -694,13 +701,17 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     const isActive = isEditorMode && activeBlockId === blockId;
     const isFullBleedStage =
       isMinangDiorama ||
-      ((isRoyalGateCinematic || isEditorialCinema || isBaliCandiGate || isSundaMelatiVeil) &&
+      ((isRoyalGateCinematic ||
+        isEditorialCinema ||
+        isBaliCandiGate ||
+        isSundaMelatiVeil ||
+        isGlasshouseBotani) &&
         blockId === 'cover');
     const blockStagger = resolveBlockStagger(blockId);
 
     if (!isEditorMode) {
       const useFlagshipStagedReveal =
-        (isRoyalGateCinematic || isEditorialCinema) && blockId !== 'cover';
+        (isRoyalGateCinematic || isEditorialCinema || isGlasshouseBotani) && blockId !== 'cover';
 
       return (
         <section
@@ -714,7 +725,9 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
         >
           {useFlagshipStagedReveal ? (
             <CinematicStagedReveal
-              profile={isRoyalGateCinematic ? 'pendopo-candlelight' : 'cinema-35mm'}
+              profile={
+                isRoyalGateCinematic || isGlasshouseBotani ? 'pendopo-candlelight' : 'cinema-35mm'
+              }
               enabled={!isEcoMode}
               stagger={blockStagger}
               themeId={data.themeId}
@@ -1128,6 +1141,26 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               onToggleAudio={handleToggleMusic}
               onOpenQrPass={isGuestMode ? () => setQrPassOpen(true) : undefined}
               stagger={resolveBlockStagger('cover')}
+            />
+          );
+        }
+        if (isGlasshouseBotani) {
+          return (
+            <IstanaKacaRevealedHero
+              themeId={data.themeId}
+              greeting={data.cover.greeting || 'The Wedding of'}
+              coupleTitle={coupleTitle}
+              monogram={monogram}
+              eventDateFormatted={formatIndonesianDate(data.cover.eventDate)}
+              venueShort={data.cover.venueShort}
+              coverPhoto={data.cover.coverPhoto}
+              hidePhoto={data.hideCouplePhotos}
+              cropMode={framing.cover}
+              countdown={countdown}
+              ecoMode={isEcoMode}
+              isEditorMode={isEditorMode}
+              stagger={resolveBlockStagger('cover')}
+              scrollContainerRef={scrollContainerRef}
             />
           );
         }
@@ -2557,10 +2590,10 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-[var(--inv-ink)]">
-                  {copy.envelope.confirmTitle}
+                  Konfirmasi Tanda Kasih
                 </p>
                 <p className="mt-0.5 text-[11px] text-[var(--inv-ink-muted)]">
-                  {copy.envelope.confirmSubtitle}
+                  Beri tahu mempelai setelah mengirim hadiah atau transfer.
                 </p>
               </div>
               <button
@@ -2569,9 +2602,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-3 text-xs font-semibold text-[var(--inv-ink)] transition-colors hover:border-[var(--inv-accent)]"
               >
                 <Gift className="h-3.5 w-3.5 text-[var(--inv-accent)]" aria-hidden="true" />
-                <span>
-                  {giftFormOpen ? copy.qrPass.close : copy.envelope.confirmCta}
-                </span>
+                <span>{giftFormOpen ? 'Tutup' : 'Konfirmasi'}</span>
               </button>
             </div>
 
@@ -2750,12 +2781,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                               {isCopied ? (
                                 <>
                                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>{copy.envelope.copied}</span>
+                                  <span>Tersalin</span>
                                 </>
                               ) : (
                                 <>
                                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>{copy.envelope.copyNumber}</span>
+                                  <span>Salin Rekening</span>
                                 </>
                               )}
                             </motion.button>
@@ -2912,12 +2943,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                             {isCopied ? (
                               <>
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{copy.envelope.copied}</span>
+                                <span>Tersalin</span>
                               </>
                             ) : (
                               <>
                                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{copy.envelope.copyNumber}</span>
+                                <span>Salin</span>
                               </>
                             )}
                           </motion.button>
@@ -3446,6 +3477,11 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
             <PendopoCandlelightBackdrop disabled={isEcoMode || isEditorMode} />
             <AmbientGoldDust disabled={isEcoMode} />
           </>
+        ) : isGlasshouseBotani ? (
+          <>
+            <IstanaKacaSunbeamBackdrop disabled={isEcoMode || isEditorMode} />
+            <AmbientGoldDust disabled={isEcoMode} />
+          </>
         ) : !isMinangDiorama ? (
           <ThemeFloatingParticles
             type={theme.particlesType}
@@ -3477,11 +3513,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
                   venueShort={data.cover.venueShort}
                   guestName={guestName}
-                  ctaText={
-                    activeLanguage === 'en'
-                      ? copy.openInvitationDefault
-                      : data.cover.ctaText || copy.openInvitationDefault
-                  }
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
                   coverPhoto={data.cover.coverPhoto}
                   hidePhoto={data.hideCouplePhotos}
                   cropMode={framing.cover}
@@ -3512,11 +3544,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
                   venueShort={data.cover.venueShort}
                   guestName={guestName}
-                  ctaText={
-                    activeLanguage === 'en'
-                      ? copy.openInvitationDefault
-                      : data.cover.ctaText || copy.openInvitationDefault
-                  }
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
                   ecoMode={isEcoMode}
                   onStartAudio={startAudioSync}
                   onCompleteOpen={() => setGateOpened(true)}
@@ -3542,12 +3570,7 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   eventDateFormatted={formatShortIndonesianDate(data.cover.eventDate)}
                   venueShort={data.cover.venueShort}
                   guestName={guestName}
-                  dearLabel={copy.dearGuest}
-                  ctaText={
-                    activeLanguage === 'en'
-                      ? copy.openInvitationDefault
-                      : data.cover.ctaText || copy.openInvitationDefault
-                  }
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
                   coverPhoto={data.cover.coverPhoto}
                   coverObjectPos={coverObjectPosition}
                   hideCouplePhotos={data.hideCouplePhotos}
@@ -3596,6 +3619,35 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                   ecoMode={isEcoMode}
                   onAudioTriggerSync={startAudioSync}
                   onOpenedComplete={() => setGateOpened(true)}
+                />
+              </motion.div>
+            ) : isGlasshouseBotani ? (
+              <motion.div
+                key="glasshouse-botani-gate"
+                data-testid="guest-cover-gate"
+                data-motion-profile="glasshouse-botani"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: isEcoMode ? 0.16 : 0.4, ease: EDITORIAL_EASE },
+                }}
+                className="relative z-20 w-full"
+              >
+                <IstanaKacaCover
+                  greeting={data.cover.greeting || 'The Wedding of'}
+                  coupleTitle={coupleTitle}
+                  monogram={monogram}
+                  eventDateLabel={formatShortIndonesianDate(data.cover.eventDate)}
+                  venueShort={data.cover.venueShort}
+                  guestName={guestName}
+                  ctaText={data.cover.ctaText || 'Buka Undangan'}
+                  coverPhoto={data.cover.coverPhoto}
+                  hidePhoto={data.hideCouplePhotos}
+                  cropMode={framing.cover}
+                  ecoMode={isEcoMode}
+                  onStartAudio={startAudioSync}
+                  onCompleteOpen={() => setGateOpened(true)}
                 />
               </motion.div>
             ) : (
@@ -3847,19 +3899,56 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                           </span>
                           <span className="mt-0.5 text-[10px] text-[#7A1A22]">
                             {domainMode === 'trial'
-                              ? 'Mode Trial · Ketuk untuk klaim Voucher 20%'
+                              ? 'preview.kalanikah.id · Ketuk untuk klaim Voucher 20%'
                               : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
                           </span>
                         </motion.button>
                       ) : (
                         <div className="rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442]">
-                          Dibuat dengan KalaNikah · kalanikah.id
+                          Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}
                         </div>
                       )}
                     </div>
                   )}
                 </MinangClosingScene>
               </footer>
+            ) : isGlasshouseBotani ? (
+              <IstanaKacaClosingStage
+                coupleTitle={coupleTitle}
+                monogram={monogram}
+                coverPhoto={data.cover.coverPhoto}
+                hidePhoto={data.hideCouplePhotos}
+                cropMode={framing.cover}
+                ecoMode={isEcoMode}
+                isEditorMode={isEditorMode}
+                scrollContainerRef={scrollContainerRef}
+              >
+                {showViralCreditBadge && (
+                  <div>
+                    {onOpenVoucherModal ? (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => onOpenVoucherModal(data.themeId)}
+                        className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[#E8CB88]/50 bg-[color-mix(in_oklch,var(--inv-surface)_88%,transparent)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] shadow-sm backdrop-blur-sm transition-colors hover:border-[#F6E2AC] hover:text-[var(--inv-ink)]"
+                      >
+                        <span className="font-semibold text-[var(--inv-ink)]">
+                          Dibuat dengan KalaNikah
+                        </span>
+                        <span className="mt-0.5 text-[10px] text-[#F2D898]">
+                          {domainMode === 'trial'
+                            ? 'preview.kalanikah.id · Ketuk untuk klaim Voucher 20%'
+                            : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                        </span>
+                      </motion.button>
+                    ) : (
+                      <div className="rounded-xl border border-[#E8CB88]/45 bg-[color-mix(in_oklch,var(--inv-surface)_88%,transparent)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
+                        Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </IstanaKacaClosingStage>
             ) : (
               <ThemeClosingStage
                 theme={theme}
@@ -3883,13 +3972,13 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         </span>
                         <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
                           {domainMode === 'trial'
-                            ? 'Mode Trial · Ketuk untuk klaim Voucher 20%'
+                            ? 'preview.kalanikah.id · Ketuk untuk klaim Voucher 20%'
                             : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
                         </span>
                       </motion.button>
                     ) : (
                       <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
-                        Dibuat dengan KalaNikah · kalanikah.id
+                        Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}
                       </div>
                     )}
                   </div>

@@ -90,6 +90,78 @@ export function getLayarKisahIntroTimeline(isCalm: boolean): LayarKisahIntroTime
   };
 }
 
+export const ISTANA_KACA_RITUAL_DURATION_MS = 3250;
+
+export const ISTANA_KACA_EASE: readonly [number, number, number, number] = [0.2, 0.9, 0.24, 1];
+
+export interface IstanaKacaIntroTimeline {
+  skipChoreography: boolean;
+  totalMs: number;
+  sealUnlockDelaySec: number;
+  doorDurationSec: number;
+  sunbeamDelaySec: number;
+  conservatoryDollyDelaySec: number;
+  orchidBloomDelaySec: number;
+  lanternDropDelaySec: number;
+  titleSpotlightDelaySec: number;
+  petalCount: number;
+}
+
+export interface IstanaKacaSunbeamLayer {
+  id: 'skylight-prism' | 'orangerie-mist' | 'orchid-glow';
+  durationSec: number;
+}
+
+/**
+ * Pure deterministic timing schedule for Istana Kaca's 3D Botanical Conservatory ritual intro:
+ * Brass seal shimmer -> 3D beveled wrought-iron glass doors swing open ->
+ * Sunlit conservatory atrium dollies forward -> Prismatic sunbeams fan across mist ->
+ * Foreground orchid botanicals bloom & lanterns descend -> Couple spotlight reveal.
+ * Collapses cleanly to 0ms when Eco Mode or `prefers-reduced-motion` is active.
+ */
+export function getIstanaKacaIntroTimeline(isCalm: boolean): IstanaKacaIntroTimeline {
+  if (isCalm) {
+    return {
+      skipChoreography: true,
+      totalMs: 0,
+      sealUnlockDelaySec: 0,
+      doorDurationSec: 0,
+      sunbeamDelaySec: 0,
+      conservatoryDollyDelaySec: 0,
+      orchidBloomDelaySec: 0,
+      lanternDropDelaySec: 0,
+      titleSpotlightDelaySec: 0,
+      petalCount: 0,
+    };
+  }
+
+  return {
+    skipChoreography: false,
+    totalMs: ISTANA_KACA_RITUAL_DURATION_MS,
+    sealUnlockDelaySec: 0.04,
+    doorDurationSec: 1.38,
+    sunbeamDelaySec: 0.16,
+    conservatoryDollyDelaySec: 0.28,
+    orchidBloomDelaySec: 0.48,
+    lanternDropDelaySec: 0.68,
+    titleSpotlightDelaySec: 1.12,
+    petalCount: 10,
+  };
+}
+
+/**
+ * Pure ambient sunbeam refraction layer schedule for Istana Kaca's revealed backdrop.
+ * Returns an empty array in Eco Mode / Studio Editor / reduced motion.
+ */
+export function getIstanaKacaSunbeamLayers(isCalm: boolean): readonly IstanaKacaSunbeamLayer[] {
+  if (isCalm) return [];
+  return [
+    { id: 'skylight-prism', durationSec: 7.4 },
+    { id: 'orangerie-mist', durationSec: 9.8 },
+    { id: 'orchid-glow', durationSec: 11.6 },
+  ];
+}
+
 /**
  * Formats an integer 24fps frame index into authentic cinema timecode `00:00:SS:FF`.
  */

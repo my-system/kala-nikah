@@ -1,25 +1,33 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   Eye,
   Leaf,
+  LogOut,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Zap,
 } from 'lucide-react';
-import type { ThemeId, TierId } from '../types/invitation';
+import type { ThemeId, TierId, UserSession } from '../types/invitation';
 import { ASSET_IMAGES, PRICING_PLANS, THEME_LIST, THEME_MANIFESTS } from '../data/themes';
 import { createDefaultInvitationData } from '../data/defaultInvitation';
 import { calculateInvitationSavings, formatRupiah } from '../utils/colorMatcher';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { PendopoGununganEmblem } from './renderer/CinematicStage';
+import { IstanaKacaDomeCrest } from './renderer/IstanaKacaStage';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ShowcaseReel } from './ShowcaseReel';
 
 interface LandingPageProps {
   hasSavedDraft: boolean;
+  session?: UserSession | null;
+  isCloudSignedIn?: boolean;
+  cloudAuthReady?: boolean;
+  onGoogleSignIn?: () => Promise<UserSession | null> | void;
+  onGoogleSignOut?: () => Promise<void> | void;
   onStartOnboarding: (themeId?: ThemeId, tier?: TierId) => void;
   onOpenStudio: () => void;
   onOpenGuestDemo: (themeId: ThemeId) => void;
@@ -86,6 +94,11 @@ const STAGE_AMBIENCE: Record<ThemeId, { glow: string; pedestal: string; accent: 
     pedestal: 'from-[#F3E6D5] via-[#EAD8C3] to-[#DFC8AF]',
     accent: '#7A1A22',
   },
+  'istana-kaca-botani': {
+    glow: 'radial-gradient(circle at 50% 38%, rgba(223, 194, 134, 0.36), rgba(17, 37, 36, 0) 68%)',
+    pedestal: 'from-[#163130] via-[#102524] to-[#0A1818]',
+    accent: '#DFC286',
+  },
 };
 
 type ThemeFilterTab = 'semua' | 'adat' | 'modern' | 'islami-royal';
@@ -99,16 +112,33 @@ const THEME_FILTER_TABS: { id: ThemeFilterTab; label: string }[] = [
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   hasSavedDraft,
+  session = null,
+  isCloudSignedIn = false,
+  cloudAuthReady = true,
+  onGoogleSignIn,
+  onGoogleSignOut,
   onStartOnboarding,
   onOpenStudio,
   onOpenGuestDemo,
 }) => {
+  const [signingIn, setSigningIn] = useState(false);
   const [sandboxGroom, setSandboxGroom] = useState('Bagas');
   const [sandboxBride, setSandboxBride] = useState('Nadin');
   const [sandboxTheme, setSandboxTheme] = useState<ThemeId>('minimalis-japandi');
   const [themeFilter, setThemeFilter] = useState<ThemeFilterTab>('semua');
   const [guestSliderCount, setGuestSliderCount] = useState(350);
   const sandboxScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === 'showcase' || window.location.hash === '#showcase') {
+      const target = document.getElementById('showcase');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, []);
 
   const filteredThemes = useMemo(() => {
     if (themeFilter === 'semua') return THEME_LIST;
@@ -146,7 +176,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     sandboxTheme === 'adat-bali-pawiwahan' ||
     sandboxTheme === 'editorial-monokrom' ||
     sandboxTheme === 'pendopo-cahaya-cinematic' ||
-    sandboxTheme === 'layar-kisah-cinema';
+    sandboxTheme === 'layar-kisah-cinema' ||
+    sandboxTheme === 'istana-kaca-botani';
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#F8F6F1] text-[#1A1C19]">
@@ -162,8 +193,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <nav
             aria-label="Navigasi utama"
-            className="hidden items-center gap-8 text-[13px] font-medium text-[#52564F] md:flex"
+            className="hidden items-center gap-7 text-[13px] font-medium text-[#52564F] md:flex"
           >
+            <a
+              href="#showcase"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('showcase')?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              }}
+              className="transition-colors hover:text-[#0C261F] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              Showcase
+            </a>
             <a
               href="#tema"
               className="transition-colors hover:text-[#0C261F] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
@@ -191,14 +235,74 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <PWAInstallButton compact />
+            {isCloudSignedIn && session ? (
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#DFD7C8] bg-white px-2 py-1 text-xs text-[#1A1C19]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0C261F] text-[10px] font-semibold text-[#F7F3EB]">
+                  {session.avatarInitials}
+                </span>
+                <span className="hidden max-w-[96px] truncate text-xs font-medium text-[#1A1C19] sm:inline">
+                  {session.name.split(' ')[0]}
+                </span>
+                {onGoogleSignOut && (
+                  <button
+                    type="button"
+                    onClick={() => void onGoogleSignOut()}
+                    aria-label="Keluar dari akun Google"
+                    title="Keluar dari akun Google"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6B6358] transition-colors hover:bg-[#F2EDE2] hover:text-[#1A1C19]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            ) : onGoogleSignIn ? (
+              <button
+                type="button"
+                data-testid="landing-google-signin-btn"
+                disabled={!cloudAuthReady || signingIn}
+                onClick={async () => {
+                  if (signingIn) return;
+                  setSigningIn(true);
+                  try {
+                    await onGoogleSignIn();
+                  } finally {
+                    setSigningIn(false);
+                  }
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-xs font-semibold text-[#1A1C19] transition-colors hover:border-[#0C261F] hover:bg-[#F5F1E8] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+                <span className="hidden sm:inline">
+                  {signingIn ? 'Memuat...' : 'Masuk Google'}
+                </span>
+                <span className="sm:hidden">{signingIn ? '...' : 'Masuk'}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => (hasSavedDraft ? onOpenStudio() : onStartOnboarding(sandboxTheme))}
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0C261F] px-5 py-2 text-xs font-semibold tracking-wide text-[#F7F3EB] transition-all duration-200 hover:bg-[#143B30] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0C261F] px-3.5 py-2 text-xs font-semibold tracking-wide text-[#F7F3EB] transition-all duration-200 hover:bg-[#143B30] whitespace-nowrap shrink-0 sm:px-5"
             >
-              {hasSavedDraft ? 'Lanjut ke Studio' : 'Buat Undangan'}
+              {hasSavedDraft ? 'Studio' : 'Buat Undangan'}
             </button>
           </div>
         </div>
@@ -227,7 +331,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#555A53] sm:text-[15px]">
                   Susun undangan berkelas atelier dalam 3 menit langsung dari ponsel. Cocokkan
                   palet warna otomatis dari foto pre-wedding dengan AI, lengkap dengan validasi
-                  peta anti-phishing dan 12 tema budaya hingga sinematik 2.5D.
+                  peta anti-phishing dan 13 tema budaya hingga sinematik 2.5D.
                 </p>
 
                 {/* Interactive Atelier Sandbox Surface */}
@@ -276,7 +380,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="mt-4">
                     <span className="mb-2 block text-xs font-medium text-[#464B44]">
-                      Pilih Tema Instan (12 Karakter)
+                      Pilih Tema Instan (13 Karakter)
                     </span>
                     <div
                       role="tablist"
@@ -314,6 +418,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           const active = sandboxTheme === t.id;
                           const isCinema = t.cinematicProfile === 'editorial-cinema';
                           const isDiorama = t.cinematicProfile === 'minang-diorama';
+                          const isGlasshouse = t.cinematicProfile === 'glasshouse-botani';
                           return (
                             <button
                               key={t.id}
@@ -330,6 +435,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                                   ? active
                                     ? 'bg-[#6A151D] text-[#FFF9F2] shadow-xs ring-1 ring-[#E6C775]/75'
                                     : 'bg-[#7A1A22]/90 text-[#F8EEE2] hover:bg-[#6A151D]'
+                                  : isGlasshouse
+                                  ? active
+                                    ? 'bg-[#102524] text-[#F6F3EC] shadow-xs ring-1 ring-[#DFC286]/80'
+                                    : 'bg-[#163331]/92 text-[#EFF1EB] hover:bg-[#102524]'
                                   : active
                                   ? 'bg-[#0C1C17] text-[#F6F1E6] shadow-xs ring-1 ring-[#DFC187]/65'
                                   : 'bg-[#122620]/90 text-[#F4ECE0] hover:bg-[#0C1C17]'
@@ -443,29 +552,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   {/* Matte Titanium / Obsidian Phone Device Bezel */}
-                  <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-[36px] border-[1.5px] border-white/15 bg-[#121413] p-2.5 shadow-[0_28px_60px_-20px_rgba(0,0,0,0.45)]">
-                    {/* Slim Top Browser + Dynamic Notch Bar */}
-                    <div className="mb-2 flex items-center justify-between gap-2 rounded-t-[26px] bg-[#1C1F1D] px-4 py-2 text-[11px] text-[#C8CBC7]">
-                      <span className="truncate font-mono">
-                        {typeof window !== 'undefined' ? window.location.host : 'kalanikah.id'}/u/
-                        {(sandboxGroom || 'bagas').toLowerCase()}-
-                        {(sandboxBride || 'nadin').toLowerCase()}
-                      </span>
-                      <span className="shrink-0 font-medium text-[#7AD0A8]">HTTPS</span>
-                    </div>
+                  <div className="mx-auto w-full max-w-[360px] rounded-[40px] bg-gradient-to-b from-[#454946] via-[#1A1D1C] to-[#2F3331] p-[1.5px] shadow-[0_28px_60px_-20px_rgba(0,0,0,0.48)]">
+                    <div className="overflow-hidden rounded-[38.5px] bg-[#0B0D0C] p-2">
+                      <div className="relative overflow-hidden rounded-[30px] bg-[#0B0F0E] ring-1 ring-white/10">
+                        {/* Slim Top Browser + Dynamic Notch Bar */}
+                        <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#151817] px-4 py-2 text-[11px] text-[#C8CBC7]">
+                          <span className="truncate font-mono">
+                            kalanikah.id/u/{(sandboxGroom || 'bagas').toLowerCase()}-
+                            {(sandboxBride || 'nadin').toLowerCase()}
+                          </span>
+                          <span className="shrink-0 font-medium text-[#7AD0A8]">HTTPS</span>
+                        </div>
 
-                    {/* Live Scrollable Invitation Viewport */}
-                    <div
-                      ref={sandboxScrollRef}
-                      data-testid="landing-sandbox-phone"
-                      className="relative h-[550px] overflow-y-auto rounded-[24px] bg-white"
-                    >
-                      <InvitationRenderer
-                        data={sandboxData}
-                        mode="sandbox"
-                        guestName="Bapak Irwan & Keluarga"
-                        scrollContainerRef={sandboxScrollRef}
-                      />
+                        {/* Live Scrollable Invitation Viewport (Zero Native Scrollbar) */}
+                        <div className="relative">
+                          <div
+                            ref={sandboxScrollRef}
+                            data-testid="landing-sandbox-phone"
+                            className="phone-screen-scroll relative h-[550px] overflow-y-auto overflow-x-hidden bg-[#0B0F0E]"
+                          >
+                            <InvitationRenderer
+                              data={sandboxData}
+                              mode="sandbox"
+                              guestName="Bapak Irwan & Keluarga"
+                              scrollContainerRef={sandboxScrollRef}
+                            />
+                          </div>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-7 items-end justify-center bg-gradient-to-t from-black/40 via-black/10 to-transparent pb-1.5"
+                          >
+                            <span className="h-[3.5px] w-24 rounded-full bg-white/50" />
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -490,7 +610,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="mx-auto grid max-w-6xl grid-cols-2 divide-y divide-[#EFEAE0] px-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:px-6">
             {[
               { value: '< 1,8 dtk', label: 'Rata-rata muat di ponsel Android 4G' },
-              { value: '12 Karakter', label: 'Tema budaya Indonesia hingga Diorama 2.5D' },
+              { value: '13 Karakter', label: 'Tema budaya Indonesia hingga Glasshouse 2.5D' },
               { value: '100% Aman', label: 'Validasi Google Maps resmi anti-.APK' },
               { value: 'Hemat 97%', label: 'Dibanding cetak fisik untuk 350+ tamu' },
             ].map((stat) => (
@@ -504,7 +624,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* SIGNATURE 11-THEME ATELIER GALLERY */}
+        {/* INTERACTIVE CINEMATIC SHOWCASE REEL */}
+        <ShowcaseReel
+          onStartOnboarding={(themeId) => onStartOnboarding(themeId)}
+          onOpenGuestDemo={(themeId) => onOpenGuestDemo(themeId)}
+        />
+
+        {/* SIGNATURE 12-THEME ATELIER GALLERY */}
         <section id="tema" className="bg-[#F8F6F1] py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -699,6 +825,47 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                             Bagas &amp; Nadin
                           </p>
                         </div>
+                      </div>
+                    ) : theme.id === 'istana-kaca-botani' ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#102524] text-center text-[#F6F3EC]">
+                        <img
+                          src={ASSET_IMAGES.istanaKacaConservatory}
+                          alt={`Pratinjau tema ${theme.name}`}
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 h-full w-full object-cover object-center opacity-70 transition-transform duration-700 group-hover:scale-[1.05]"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              'linear-gradient(180deg, rgba(16,37,36,0.72) 0%, rgba(16,37,36,0.38) 46%, rgba(16,37,36,0.88) 100%)',
+                          }}
+                        />
+                        {/* Symmetrical Conservatory Glass Door Mullion Lines */}
+                        <div className="pointer-events-none absolute inset-y-3 left-3 right-1/2 mr-0.5 rounded-tl-xl border border-[#DFC286]/40" />
+                        <div className="pointer-events-none absolute inset-y-3 left-1/2 right-3 ml-0.5 rounded-tr-xl border border-[#DFC286]/40" />
+                        <div className="relative z-10 flex w-full items-center justify-between px-4 pt-3">
+                          {theme.badge && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-[#DFC286]/50 bg-[#102524]/90 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#DFC286]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                          <span className="rounded-sm bg-[#DFC286]/90 px-2 py-0.5 text-[9px] font-bold tracking-[0.14em] text-[#102524] uppercase">
+                            Baru
+                          </span>
+                        </div>
+                        <div className="relative z-10 my-auto flex flex-col items-center px-4">
+                          <IstanaKacaDomeCrest className="h-11 w-14 text-[#DFC286]" />
+                          <p className="mt-1.5 font-editorial text-3xl leading-tight text-[#F8F5EE] drop-shadow-sm">
+                            Bagas &amp; Nadin
+                          </p>
+                          <p className="mt-1 text-[10px] tracking-[0.2em] text-[#DFC286]/90 uppercase">
+                            Pintu Kaca 3D · Sunbeam
+                          </p>
+                        </div>
+                        <div className="h-3" />
                       </div>
                     ) : (
                       <>
@@ -1081,7 +1248,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <em className="font-normal italic text-[#0D3B2E]">KalaNikah.</em>
             </h2>
             <p className="mt-3 max-w-xl text-sm text-[#555A53]">
-              Coba seluruh 12 tema, AI pencocok warna foto, dan simulator tautan WhatsApp secara
+              Coba seluruh 13 tema, AI pencocok warna foto, dan simulator tautan WhatsApp secara
               gratis selama 14 hari tanpa kartu kredit.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">

@@ -180,7 +180,6 @@ interface MinangDioramaCoverProps {
   eventDateFormatted: string;
   venueShort: string;
   guestName?: string;
-  dearLabel?: string;
   ctaText: string;
   coverPhoto: string;
   coverObjectPos: string;
@@ -204,7 +203,6 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
   eventDateFormatted,
   venueShort,
   guestName,
-  dearLabel,
   ctaText,
   coverPhoto,
   coverObjectPos,
@@ -259,29 +257,29 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
       data-diorama-phase={phase}
       className="relative min-h-[calc(100svh-140px)] sm:min-h-[calc(100svh-56px)] w-full overflow-hidden flex flex-col justify-between bg-[#F5EADA] text-[#4A141A]"
     >
-      {/* LAYER 0: Distant Sepia Mountain & Lake Landscape (Camera Push on Open) */}
+      {/* LAYER 0: Unified Museum-Grade Ranah Minang Rumah Gadang & Botanical Rose Engraving (Camera Push on Open) */}
       <motion.div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none"
-        initial={{ scale: 1.14, opacity: 0.56 }}
+        initial={{ scale: 1.08, y: 12, opacity: 0.78 }}
         animate={
           isPlaying
-            ? { scale: 1.0, opacity: 0.96 }
-            : { scale: 1.14, opacity: 0.56 }
+            ? { scale: 1.0, y: 0, opacity: 1 }
+            : { scale: 1.08, y: 12, opacity: 0.78 }
         }
-        transition={{ duration: 2.6, ease: DIORAMA_EASE }}
+        transition={{ duration: 2.2, ease: DIORAMA_EASE }}
       >
         <img
-          src={ASSET_IMAGES.dioramaMinangLandscape}
+          src={ASSET_IMAGES.dioramaMinangMasterpiece}
           alt=""
-          className="w-full h-full object-cover object-center"
+          className="w-full h-full object-cover object-bottom"
         />
         <div
           className="absolute inset-0 transition-opacity duration-700"
           style={{
-            opacity: isPlaying ? 0.14 : 0.42,
+            opacity: isPlaying ? 0.06 : 0.36,
             background:
-              'radial-gradient(ellipse at 50% 42%, rgba(255,250,242,0.88) 0%, rgba(245,234,218,0.62) 60%, rgba(122,26,34,0.12) 100%)',
+              'radial-gradient(ellipse at 50% 42%, rgba(255,250,242,0.88) 0%, rgba(245,234,218,0.52) 62%, rgba(122,26,34,0.08) 100%)',
           }}
         />
       </motion.div>
@@ -290,11 +288,11 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
       <motion.div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none z-10 mix-blend-multiply"
-        style={{ clipPath: 'inset(0 46% 0 0)' }}
+        style={{ clipPath: 'inset(0 54% 0 0)' }}
         initial={{ x: '0%', scale: 1.02 }}
         animate={
           isPlaying
-            ? { x: '-56%', scale: 1.16 }
+            ? { x: '-62%', scale: 1.14 }
             : { x: '0%', scale: 1.02 }
         }
         transition={{ duration: 1.45, ease: DIORAMA_EASE }}
@@ -302,7 +300,7 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
         <img
           src={ASSET_IMAGES.dioramaMinangCanopy}
           alt=""
-          className={`w-full h-full object-cover object-left opacity-90 ${
+          className={`w-full h-full object-cover object-left opacity-72 ${
             isCalm || isPlaying ? '' : 'diorama-palm-sway-left'
           }`}
         />
@@ -311,11 +309,11 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
       <motion.div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none z-10 mix-blend-multiply"
-        style={{ clipPath: 'inset(0 0 0 46%)' }}
+        style={{ clipPath: 'inset(0 0 0 54%)' }}
         initial={{ x: '0%', scale: 1.02 }}
         animate={
           isPlaying
-            ? { x: '56%', scale: 1.16 }
+            ? { x: '62%', scale: 1.14 }
             : { x: '0%', scale: 1.02 }
         }
         transition={{ duration: 1.45, ease: DIORAMA_EASE }}
@@ -323,49 +321,20 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
         <img
           src={ASSET_IMAGES.dioramaMinangCanopy}
           alt=""
-          className={`w-full h-full object-cover object-right opacity-90 ${
+          className={`w-full h-full object-cover object-right opacity-72 ${
             isCalm || isPlaying ? '' : 'diorama-palm-sway-right'
           }`}
         />
       </motion.div>
 
-      {/* LAYER 2: Engraved Maroon Rumah Gadang (2.5D Pop-Up Rise — mix-blend-multiply directly on animated wrapper so zero white rectangle appears!) */}
-      <motion.div
+      <div
         aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-[56%] pointer-events-none z-20 flex items-end justify-center mix-blend-multiply"
-        initial={{ y: '18%', scale: 0.92, opacity: 0.24 }}
-        animate={
-          isPlaying
-            ? { y: '0%', scale: 1.03, opacity: 0.96 }
-            : { y: '18%', scale: 0.92, opacity: 0.24 }
-        }
-        transition={{ duration: 1.45, delay: isPlaying ? 0.35 : 0, ease: DIORAMA_EASE }}
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangRumahGadang}
-          alt=""
-          className="w-[106%] max-w-none h-full object-contain object-bottom"
-        />
-      </motion.div>
-
-      {/* LAYER 3: Foreground Crimson & Blush Rose Garland */}
-      <motion.div
-        aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-32 sm:h-36 pointer-events-none z-30 mix-blend-multiply"
-        initial={{ y: '6%', scale: 1.0 }}
-        animate={
-          isPlaying
-            ? { y: '0%', scale: 1.07 }
-            : { y: '6%', scale: 1.0 }
-        }
-        transition={{ duration: 1.35, delay: isPlaying ? 0.55 : 0, ease: DIORAMA_EASE }}
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangFloral}
-          alt=""
-          className="w-full h-full object-cover object-bottom diorama-floral-mask"
-        />
-      </motion.div>
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[34] h-10"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(245,234,218,0) 0%, color-mix(in srgb, var(--inv-canvas) 68%, transparent) 62%, var(--inv-canvas) 100%)',
+        }}
+      />
 
       {/* LAYER 4: 3 Choreographed Maroon Butterflies Soaring Across the Diorama Sky */}
       {isPlaying && !isCalm && (
@@ -481,14 +450,12 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
             </div>
 
             <p className="text-[11px] text-[#764442]">
-              {dearLabel || 'Kepada Yth. Bapak/Ibu/Saudara/i'}
+              Kepada Yth. Bapak/Ibu/Saudara/i
             </p>
             <p className="mt-0.5 text-sm font-semibold text-[#4A141A] break-words">
               {guestName || 'Tamu Undangan'}
             </p>
-            {(!dearLabel || dearLabel === 'Kepada Yth. Bapak/Ibu/Saudara/i') && (
-              <p className="text-[11px] text-[#764442] mt-0.5">Di Tempat</p>
-            )}
+            <p className="text-[11px] text-[#764442] mt-0.5">Di Tempat</p>
 
             <button
               type="button"
@@ -589,8 +556,9 @@ export const DioramaObjectReveal: React.FC<DioramaObjectRevealProps> = ({
     return <div className={className}>{children}</div>;
   }
 
-  // Keep diorama objects visible once entered so headings and cards never blink back to opacity 0.
-  const effectiveOnce = once ?? true;
+  // Tall arch cards stay revealed once entered so long cards never blink out mid-read;
+  // smaller inner objects re-choreograph cleanly on scroll revisits!
+  const effectiveOnce = once ?? (variant === 'arch');
   const effectiveDuration =
     duration ?? (variant === 'arch' ? 0.78 : variant === 'pop' ? 0.58 : 0.68);
 
@@ -661,85 +629,15 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
     offset: ['start start', 'end start'],
   });
 
-  const leftPalmX = useTransform(scrollYProgress, [0, 1], ['0%', '-14%']);
-  const rightPalmX = useTransform(scrollYProgress, [0, 1], ['0%', '14%']);
-  const rumahY = useTransform(scrollYProgress, [0, 1], ['0px', '-22px']);
+  const rumahY = useTransform(scrollYProgress, [0, 1], ['0px', '-14px']);
   const butterflyFloatY = useTransform(scrollYProgress, [0, 1], ['0px', '-36px']);
 
   return (
     <div
       ref={heroRef}
-      className="relative overflow-hidden bg-[#F5EADA] text-[#4A141A] pb-28 sm:pb-32"
+      data-testid="minang-revealed-hero"
+      className="relative overflow-hidden bg-[#F7EFE1] text-[#4A141A]"
     >
-      {/* Sepia Mountain Lake Parchment Backdrop */}
-      <img
-        src={ASSET_IMAGES.dioramaMinangLandscape}
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover object-top opacity-78 pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(245,234,218,0.45) 0%, rgba(255,251,244,0.62) 48%, rgba(245,234,218,0.4) 100%)',
-        }}
-      />
-
-      {/* Parted Left & Right Maroon Palm Silhouettes (Scroll-linked 2.5D parallax) */}
-      <motion.div
-        aria-hidden="true"
-        style={isCalm ? { clipPath: 'inset(0 45% 0 0)' } : { x: leftPalmX, clipPath: 'inset(0 45% 0 0)' }}
-        className="absolute inset-y-0 -left-16 w-[62%] h-full mix-blend-multiply opacity-55 pointer-events-none"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangCanopy}
-          alt=""
-          className="w-full h-full object-cover object-left"
-        />
-      </motion.div>
-      <motion.div
-        aria-hidden="true"
-        style={isCalm ? { clipPath: 'inset(0 0 0 45%)' } : { x: rightPalmX, clipPath: 'inset(0 0 0 45%)' }}
-        className="absolute inset-y-0 -right-16 w-[62%] h-full mix-blend-multiply opacity-55 pointer-events-none"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangCanopy}
-          alt=""
-          className="w-full h-full object-cover object-right"
-        />
-      </motion.div>
-
-      {/* Engraved Rumah Gadang & Burgundy Roses Anchor at Bottom (Rise + Scroll Depth) */}
-      <motion.div
-        aria-hidden="true"
-        initial={isCalm ? false : { y: 26, opacity: 0.2 }}
-        animate={{ y: 0, opacity: 0.7 }}
-        transition={{ duration: 0.9, delay: 0.15, ease: DIORAMA_EASE }}
-        style={isCalm ? undefined : { y: rumahY }}
-        className="absolute inset-x-0 bottom-4 w-full h-56 mix-blend-multiply pointer-events-none"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangRumahGadang}
-          alt=""
-          className="w-full h-full object-contain object-bottom"
-        />
-      </motion.div>
-      <motion.div
-        aria-hidden="true"
-        initial={isCalm ? false : { y: 20, scale: 0.96 }}
-        animate={{ y: 0, scale: 1 }}
-        transition={{ duration: 0.85, delay: 0.25, ease: DIORAMA_EASE }}
-        className="absolute inset-x-0 bottom-0 w-full h-28 mix-blend-multiply pointer-events-none"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangFloral}
-          alt=""
-          className="w-full h-full object-cover object-bottom diorama-floral-mask"
-        />
-      </motion.div>
-
       {/* Top Songket Valance */}
       <div className="relative z-10 px-2.5 pt-2.5">
         <MinangPucukRebungBorder />
@@ -802,33 +700,73 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
           </motion.div>
         </div>
 
-        <motion.h1
-          initial={isCalm ? false : { opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.68, delay: 0.28, ease: DIORAMA_EASE }}
-          className="mt-4 text-3xl sm:text-4xl leading-tight font-medium text-[#4A141A]"
-          style={{ fontFamily: 'var(--inv-font-display)' }}
-        >
-          {groomNickname} &amp; {brideNickname}
-        </motion.h1>
-        <motion.p
-          initial={isCalm ? false : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.38, ease: DIORAMA_EASE }}
-          className="mt-1.5 text-[11px] uppercase tracking-[0.18em] font-medium text-[#7A1A22]"
-        >
-          {eventDateFormatted}
-        </motion.p>
-        <motion.p
-          initial={isCalm ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.45, ease: DIORAMA_EASE }}
-          className="mt-1 text-xs text-[#764442]"
-        >
-          {venueShort}
-        </motion.p>
+        <div className="relative mx-auto mt-4">
+          <motion.h1
+            initial={isCalm ? false : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.68, delay: 0.28, ease: DIORAMA_EASE }}
+            className="text-3xl sm:text-4xl leading-tight font-medium text-[#4A141A] [text-shadow:0_1px_14px_rgba(250,243,231,0.95)]"
+            style={{ fontFamily: 'var(--inv-font-display)' }}
+          >
+            {groomNickname} &amp; {brideNickname}
+          </motion.h1>
+          <motion.p
+            initial={isCalm ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.38, ease: DIORAMA_EASE }}
+            className="mt-1.5 text-[11px] uppercase tracking-[0.2em] font-semibold text-[#7A1A22] [text-shadow:0_1px_10px_rgba(250,243,231,0.95)]"
+          >
+            {eventDateFormatted}
+          </motion.p>
+          <motion.p
+            initial={isCalm ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.45, ease: DIORAMA_EASE }}
+            className="mt-1 text-xs font-medium text-[#6B3736] [text-shadow:0_1px_10px_rgba(250,243,231,0.95)]"
+          >
+            {venueShort}
+          </motion.p>
+        </div>
 
         {children}
+      </div>
+
+      {/* Flow-Anchored Museum-Grade Rumah Gadang & Botanical Rose Masterpiece (Guaranteed Zero Text Overlap) */}
+      <div className="relative -mt-5 w-full overflow-hidden">
+        <motion.div
+          aria-hidden="true"
+          initial={isCalm ? false : { y: 18, opacity: 0.78 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 0.9, delay: 0.15, ease: DIORAMA_EASE }}
+          style={
+            isCalm
+              ? {
+                  maskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 100%)',
+                  WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 100%)',
+                }
+              : {
+                  y: rumahY,
+                  maskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 100%)',
+                  WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 100%)',
+                }
+          }
+          className="pointer-events-none aspect-[430/415] w-full"
+        >
+          <img
+            src={ASSET_IMAGES.dioramaMinangMasterpiece}
+            alt=""
+            className="h-full w-full object-cover object-bottom"
+          />
+        </motion.div>
+        {/* Seamless Bottom Feather Gradient into Page Canvas */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-14"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(245,234,218,0) 0%, color-mix(in srgb, var(--inv-canvas) 75%, transparent) 62%, var(--inv-canvas) 100%)',
+          }}
+        />
       </div>
     </div>
   );
@@ -916,7 +854,7 @@ export const MinangParallaxArchWindow: React.FC<MinangParallaxArchWindowProps> =
           style={{ y: butterflyY }}
           initial={{ opacity: 0, x: -24, rotate: -16 }}
           whileInView={{ opacity: 0.92, x: 0, rotate: -8 }}
-          viewport={{ once: true, amount: 0.15, root: scrollContainerRef }}
+          viewport={{ once: false, amount: 0.15, root: scrollContainerRef }}
           transition={{ duration: 0.9, ease: DIORAMA_EASE }}
           className="pointer-events-none absolute left-2 top-8 z-20"
         >
@@ -929,7 +867,7 @@ export const MinangParallaxArchWindow: React.FC<MinangParallaxArchWindowProps> =
           style={{ y: butterflyY }}
           initial={{ opacity: 0, x: 24, rotate: 18 }}
           whileInView={{ opacity: 0.92, x: 0, rotate: 10 }}
-          viewport={{ once: true, amount: 0.15, root: scrollContainerRef }}
+          viewport={{ once: false, amount: 0.15, root: scrollContainerRef }}
           transition={{ duration: 0.9, delay: 0.12, ease: DIORAMA_EASE }}
           className="pointer-events-none absolute right-2 top-12 z-20"
         >
@@ -1057,7 +995,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
         style={isCalm ? undefined : { y: rumahRiseY }}
         initial={isCalm ? false : { opacity: 0.14, scale: 0.94 }}
         whileInView={{ opacity: 0.44, scale: 1 }}
-        viewport={{ once: true, amount: 0.12, root: scrollContainerRef }}
+        viewport={{ once: false, amount: 0.12, root: scrollContainerRef }}
         transition={{ duration: 0.95, ease: DIORAMA_EASE }}
         className="pointer-events-none absolute inset-x-0 bottom-0 h-64 w-full mix-blend-multiply"
       >
@@ -1073,7 +1011,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
         aria-hidden="true"
         initial={isCalm ? false : { y: 24, opacity: 0.4 }}
         whileInView={{ y: 0, opacity: 0.82 }}
-        viewport={{ once: true, amount: 0.1, root: scrollContainerRef }}
+        viewport={{ once: false, amount: 0.1, root: scrollContainerRef }}
         transition={{ duration: 0.85, ease: DIORAMA_EASE }}
         className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full mix-blend-multiply"
       >
@@ -1090,7 +1028,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
           aria-hidden="true"
           initial={{ opacity: 0, x: 26, y: 18, rotate: 20 }}
           whileInView={{ opacity: 0.95, x: 0, y: 0, rotate: 8 }}
-          viewport={{ once: true, amount: 0.2, root: scrollContainerRef }}
+          viewport={{ once: false, amount: 0.2, root: scrollContainerRef }}
           transition={{ duration: 0.9, delay: 0.15, ease: DIORAMA_EASE }}
           className="pointer-events-none absolute right-4 top-7 z-20"
         >
@@ -1230,77 +1168,7 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
   const enableObjects = !isCalm;
 
   return (
-    <div className="relative overflow-hidden bg-[#F5EADA] text-[#4A141A] pb-24 pt-2.5 text-center">
-      {/* Sepia Landscape Backdrop */}
-      <img
-        src={ASSET_IMAGES.dioramaMinangLandscape}
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-72"
-      />
-
-      {/* Parted Maroon Palms */}
-      <motion.div
-        aria-hidden="true"
-        initial={isCalm ? false : { x: '0%', opacity: 0.4 }}
-        whileInView={{ x: '-14%', opacity: 0.65 }}
-        viewport={{ once: true, amount: 0.2, root: scrollContainerRef }}
-        transition={{ duration: 0.95, ease: DIORAMA_EASE }}
-        style={{ clipPath: 'inset(0 48% 0 0)' }}
-        className="pointer-events-none absolute inset-y-0 -left-10 w-[58%] h-full mix-blend-multiply"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangCanopy}
-          alt=""
-          className="h-full w-full object-cover object-left"
-        />
-      </motion.div>
-      <motion.div
-        aria-hidden="true"
-        initial={isCalm ? false : { x: '0%', opacity: 0.4 }}
-        whileInView={{ x: '14%', opacity: 0.65 }}
-        viewport={{ once: true, amount: 0.2, root: scrollContainerRef }}
-        transition={{ duration: 0.95, ease: DIORAMA_EASE }}
-        style={{ clipPath: 'inset(0 0 0 48%)' }}
-        className="pointer-events-none absolute inset-y-0 -right-10 w-[58%] h-full mix-blend-multiply"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangCanopy}
-          alt=""
-          className="h-full w-full object-cover object-right"
-        />
-      </motion.div>
-
-      {/* Rising Rumah Gadang & Roses Finale */}
-      <motion.div
-        aria-hidden="true"
-        initial={isCalm ? false : { y: 36, opacity: 0.2 }}
-        whileInView={{ y: 0, opacity: 0.62 }}
-        viewport={{ once: true, amount: 0.12, root: scrollContainerRef }}
-        transition={{ duration: 0.95, ease: DIORAMA_EASE }}
-        className="pointer-events-none absolute inset-x-0 bottom-2 h-48 w-full mix-blend-multiply"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangRumahGadang}
-          alt=""
-          className="h-full w-full object-contain object-bottom"
-        />
-      </motion.div>
-      <motion.div
-        aria-hidden="true"
-        initial={isCalm ? false : { y: 24, scale: 0.95 }}
-        whileInView={{ y: 0, scale: 1 }}
-        viewport={{ once: true, amount: 0.1, root: scrollContainerRef }}
-        transition={{ duration: 0.85, delay: 0.1, ease: DIORAMA_EASE }}
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full mix-blend-multiply"
-      >
-        <img
-          src={ASSET_IMAGES.dioramaMinangFloral}
-          alt=""
-          className="h-full w-full object-cover object-bottom diorama-floral-mask"
-        />
-      </motion.div>
-
+    <div className="relative overflow-hidden bg-[#F7EFE1] text-[#4A141A] pt-2.5 text-center">
       {/* Top Songket Pucuk Rebung Valance */}
       <div className="relative z-10 px-2.5">
         <MinangPucukRebungBorder />
@@ -1383,6 +1251,36 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
 
         {children && <div className="relative z-10 mt-5">{children}</div>}
       </SectionStaggerContainer>
+
+      {/* Flow-Anchored Museum-Grade Rumah Gadang & Roses Finale */}
+      <div className="relative -mt-4 w-full overflow-hidden">
+        <motion.div
+          aria-hidden="true"
+          initial={isCalm ? false : { y: 20, opacity: 0.78 }}
+          whileInView={{ y: 0, opacity: 1 }}
+          viewport={{ once: false, amount: 0.12, root: scrollContainerRef }}
+          transition={{ duration: 0.95, ease: DIORAMA_EASE }}
+          style={{
+            maskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 100%)',
+            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 100%)',
+          }}
+          className="pointer-events-none aspect-[430/410] w-full"
+        >
+          <img
+            src={ASSET_IMAGES.dioramaMinangMasterpiece}
+            alt=""
+            className="h-full w-full object-cover object-bottom"
+          />
+        </motion.div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-14"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(245,234,218,0) 0%, color-mix(in srgb, var(--inv-canvas) 75%, transparent) 62%, var(--inv-canvas) 100%)',
+          }}
+        />
+      </div>
     </div>
   );
 };

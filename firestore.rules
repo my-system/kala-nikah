@@ -145,6 +145,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidVoucherLead(data) {
+      return data.keys().hasAll(['contact', 'contactType', 'code', 'discountPercent', 'themeId', 'createdAt'])
+        && data.keys().hasOnly(['contact', 'contactType', 'code', 'discountPercent', 'themeId', 'sourceSlug', 'createdAt'])
+        && data.contact is string && data.contact.size() >= 5 && data.contact.size() <= 254
+        && data.contactType in ['whatsapp', 'email']
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9\\-]+$')
+        && data.discountPercent is int && data.discountPercent >= 1 && data.discountPercent <= 50
+        && data.themeId is string && data.themeId.size() >= 2 && data.themeId.size() <= 64 && data.themeId.matches('^[a-z0-9\\-]+$')
+        && (!('sourceSlug' in data) || (data.sourceSlug is string && data.sourceSlug.size() <= 80 && data.sourceSlug.matches('^[a-z0-9\\-]*$')))
+        && data.createdAt is timestamp;
+    }
+
     // ── /users/{userId} (Strict PII Isolation) ──────────────────────────────
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwnerUid(userId);
@@ -162,6 +174,17 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'email', 'updatedAt']);
       allow delete: if isValidId(userId) && isOwnerUid(userId);
+    }
+
+    // ── /voucherLeads/{leadId} (Write-Once PII Dropbox) ─────────────────────
+    match /voucherLeads/{leadId} {
+      allow get: if false;
+      allow list: if false;
+      allow create: if isValidId(leadId)
+        && isValidVoucherLead(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
     }
 
     // ── /invitations/{invitationId} ─────────────────────────────────────────
