@@ -151,7 +151,7 @@ const LiveStagePhone: React.FC<LiveStagePhoneProps> = React.memo(
                   onTouchStart={onManualScroll}
                   data-testid={`showcase-phone-${act.id}`}
                   className={`phone-screen-scroll relative overflow-y-auto overflow-x-hidden bg-[#0B0F0E] ${
-                    compact ? 'h-[396px] xl:h-[428px]' : 'h-[432px] sm:h-[476px]'
+                    compact ? 'h-[348px] sm:h-[396px] xl:h-[428px]' : 'h-[390px] sm:h-[476px]'
                   }`}
                 >
                   <InvitationRenderer
@@ -202,7 +202,7 @@ const ShowcaseStageVisual: React.FC<ShowcaseStageVisualProps> = React.memo(
   }) => {
     if (act.id === 'studio-atelier') {
       return (
-        <div className="relative flex min-h-[460px] w-full items-center justify-center gap-4 sm:min-h-[500px] xl:gap-5">
+        <div className="relative flex min-h-[390px] w-full items-center justify-center gap-4 sm:min-h-[500px] xl:gap-5">
           {/* Left: Sculpted KalaNikah Studio Web Interface Panel (100% unobstructed) */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, x: -20, y: 12 }}
@@ -311,7 +311,7 @@ const ShowcaseStageVisual: React.FC<ShowcaseStageVisualProps> = React.memo(
       const leftTheme = THEME_MANIFESTS[act.secondaryThemeIds[0]];
       const rightTheme = THEME_MANIFESTS[act.secondaryThemeIds[1]];
       return (
-        <div className="relative flex min-h-[460px] w-full items-center justify-center gap-3 sm:min-h-[500px] xl:gap-4">
+        <div className="relative flex min-h-[390px] w-full items-center justify-center gap-3 sm:min-h-[500px] xl:gap-4">
           {/* Left Flanking Heritage Card — Floral Garden 2.5D */}
           <motion.button
             type="button"
@@ -396,7 +396,7 @@ const ShowcaseStageVisual: React.FC<ShowcaseStageVisualProps> = React.memo(
     if (act.id === 'layar-kisah-cinema') {
       const coverImg = THEME_MANIFESTS['layar-kisah-cinema'].previewImage;
       return (
-        <div className="relative flex min-h-[460px] w-full flex-col items-center justify-center gap-5 sm:min-h-[500px] md:flex-row">
+        <div className="relative flex min-h-[390px] w-full flex-col items-center justify-center gap-5 sm:min-h-[500px] md:flex-row">
           {/* Left: Live Layar Kisah Cinema 35mm Phone */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
@@ -476,7 +476,7 @@ const ShowcaseStageVisual: React.FC<ShowcaseStageVisualProps> = React.memo(
     if (act.id === 'ranah-minang-diorama') {
       const sundaTheme = THEME_MANIFESTS['adat-sunda-melati'];
       return (
-        <div className="relative flex min-h-[460px] w-full items-center justify-center gap-3 sm:min-h-[500px] xl:gap-4">
+        <div className="relative flex min-h-[390px] w-full items-center justify-center gap-3 sm:min-h-[500px] xl:gap-4">
           {/* Left: Rumah Gadang & Adat Nusantara Illustration Card */}
           <motion.button
             type="button"
@@ -559,7 +559,7 @@ const ShowcaseStageVisual: React.FC<ShowcaseStageVisualProps> = React.memo(
 
     // Act 05: wedding-day-ecosystem
     return (
-      <div className="relative flex min-h-[460px] w-full flex-col items-center justify-center gap-5 sm:min-h-[500px] md:flex-row">
+      <div className="relative flex min-h-[390px] w-full flex-col items-center justify-center gap-5 sm:min-h-[500px] md:flex-row">
         {/* Left: Exclusive 3D Royal Live Invitation */}
         <motion.div
           initial={reducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
@@ -821,16 +821,16 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
           style={{ background: currentAct.ambientGlow }}
         />
 
-        {/* Top Bar Inside Stage */}
-        <div className="relative z-10 flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+        {/* Top Bar Inside Stage: Compact Single-Row on Mobile, Full Controls on Desktop */}
+        <div className="relative z-10 flex items-center justify-between gap-2 border-b border-white/10 pb-3 sm:gap-4 sm:pb-4">
           <div className="flex min-w-0 items-center gap-2 text-xs text-[#C7D2CD]">
-            <span className="font-mono font-semibold text-[#DEC087] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-[#DEC087] tabular-nums">
               {currentAct.chapter} / 0{SHOWCASE_ACTS.length}
             </span>
-            <span aria-hidden="true" className="text-white/25">
+            <span aria-hidden="true" className="hidden shrink-0 text-white/25 sm:inline">
               ·
             </span>
-            <span className="truncate font-medium text-[#F7F3EB]">
+            <span className="hidden truncate font-medium text-[#F7F3EB] sm:inline">
               Showcase KalaNikah — {currentAct.shortLabel}
             </span>
           </div>
@@ -841,16 +841,16 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
               data-testid={fullscreenView ? 'showcase-fs-play-toggle' : 'showcase-play-toggle'}
               onClick={() => setIsPlaying((prev) => !prev)}
               aria-label={isPlaying ? 'Jeda animasi showcase' : 'Putar animasi showcase'}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-[#F7F3EB] transition-colors hover:bg-white/12 whitespace-nowrap"
+              className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 text-xs font-medium text-[#F7F3EB] transition-colors hover:bg-white/12 whitespace-nowrap sm:w-auto sm:rounded-xl sm:px-3"
             >
               {isPlaying ? (
                 <>
-                  <Pause className="h-3.5 w-3.5 text-[#DEC087]" aria-hidden="true" />
+                  <Pause className="h-3.5 w-3.5 shrink-0 text-[#DEC087]" aria-hidden="true" />
                   <span className="hidden sm:inline">Jeda</span>
                 </>
               ) : (
                 <>
-                  <Play className="h-3.5 w-3.5 text-[#DEC087]" aria-hidden="true" />
+                  <Play className="h-3.5 w-3.5 shrink-0 text-[#DEC087]" aria-hidden="true" />
                   <span className="hidden sm:inline">Putar</span>
                 </>
               )}
@@ -861,7 +861,7 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
               data-testid={fullscreenView ? 'showcase-fs-prev-btn' : 'showcase-prev-btn'}
               onClick={() => handleStep(-1)}
               aria-label="Bab showcase sebelumnya"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F7F3EB] transition-colors hover:bg-white/12"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#F7F3EB] transition-colors hover:bg-white/12 sm:rounded-xl"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -871,7 +871,7 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
               data-testid={fullscreenView ? 'showcase-fs-next-btn' : 'showcase-next-btn'}
               onClick={() => handleStep(1)}
               aria-label="Bab showcase berikutnya"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F7F3EB] transition-colors hover:bg-white/12"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#F7F3EB] transition-colors hover:bg-white/12 sm:rounded-xl"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -885,9 +885,10 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 setIsExportModalOpen(true);
               }}
               aria-label="Ekspor animasi showcase ke video MP4"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#DEC087]/40 bg-[#DEC087]/14 px-3 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-[#DEC087]/24 whitespace-nowrap"
+              className="inline-flex h-10 items-center justify-center gap-1 rounded-full border border-[#DEC087]/40 bg-[#DEC087]/14 px-3 text-[11px] font-semibold text-[#F7F3EB] transition-colors hover:bg-[#DEC087]/24 whitespace-nowrap sm:gap-1.5 sm:rounded-xl sm:text-xs"
             >
-              <Download className="h-3.5 w-3.5 text-[#DEC087]" aria-hidden="true" />
+              <Download className="h-3.5 w-3.5 shrink-0 text-[#DEC087]" aria-hidden="true" />
+              <span className="sm:hidden">MP4</span>
               <span className="hidden sm:inline">Ekspor MP4</span>
             </button>
 
@@ -897,9 +898,9 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 data-testid="showcase-close-fullscreen-btn"
                 onClick={() => setIsFullscreen(false)}
                 aria-label="Tutup mode layar penuh"
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#DEC087]/40 bg-[#DEC087]/12 px-3 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-[#DEC087]/22 whitespace-nowrap"
+                className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-full border border-[#DEC087]/40 bg-[#DEC087]/12 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-[#DEC087]/22 whitespace-nowrap sm:w-auto sm:rounded-xl sm:px-3"
               >
-                <X className="h-4 w-4 text-[#DEC087]" aria-hidden="true" />
+                <X className="h-4 w-4 shrink-0 text-[#DEC087]" aria-hidden="true" />
                 <span className="hidden sm:inline">Tutup</span>
               </button>
             ) : (
@@ -908,33 +909,33 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 data-testid="showcase-fullscreen-btn"
                 onClick={() => setIsFullscreen(true)}
                 aria-label="Buka showcase layar penuh"
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-[#F7F3EB] transition-colors hover:bg-white/12 whitespace-nowrap"
+                className="hidden h-10 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-[#F7F3EB] transition-colors hover:bg-white/12 whitespace-nowrap sm:inline-flex"
               >
-                <Maximize2 className="h-3.5 w-3.5 text-[#DEC087]" aria-hidden="true" />
-                <span className="hidden sm:inline">Layar Penuh</span>
+                <Maximize2 className="h-3.5 w-3.5 shrink-0 text-[#DEC087]" aria-hidden="true" />
+                <span>Layar Penuh</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Main Split Stage: Editorial Narrative (Left 5) + Live Animated Choreography (Right 7) */}
-        <div className="relative z-10 grid flex-1 grid-cols-1 items-center gap-8 py-6 lg:grid-cols-12 lg:gap-8 lg:py-8">
-          <div className="min-w-0 lg:col-span-5">
+        {/* Main Split Stage: Visual Phone FIRST on Mobile, Editorial Narrative Left on Desktop */}
+        <div className="relative z-10 grid flex-1 grid-cols-1 items-center gap-4 py-4 lg:grid-cols-12 lg:gap-8 lg:py-8">
+          <div className="order-2 min-w-0 text-center lg:order-1 lg:col-span-5 lg:text-left">
             <motion.div
               key={currentAct.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: STAGE_EASE }}
             >
               <p
-                className="text-xs font-medium tracking-[0.14em]"
+                className="hidden text-xs font-medium tracking-[0.14em] sm:block"
                 style={{ color: currentAct.accentHex }}
               >
                 {currentAct.eyebrow}
               </p>
 
               <h3
-                className="mt-3 font-editorial text-3xl font-medium leading-[1.08] tracking-[-0.01em] text-[#F7F3EB] sm:text-4xl lg:text-[40px]"
+                className="font-editorial text-[24px] font-medium leading-[1.12] tracking-[-0.01em] text-[#F7F3EB] sm:mt-3 sm:text-4xl lg:text-[40px]"
                 style={{ textWrap: 'balance' }}
               >
                 {currentAct.title}{' '}
@@ -943,12 +944,12 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 </em>
               </h3>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#CBD5D0] sm:text-[15px]">
+              <p className="mt-4 hidden text-sm leading-relaxed text-[#CBD5D0] sm:block sm:text-[15px]">
                 {currentAct.description}
               </p>
 
-              {/* Clean Unboxed Metadata Highlights (Zero-Pill Discipline) */}
-              <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-white/10 py-3.5 text-xs text-[#E4DFD4]">
+              {/* Clean Unboxed Metadata Highlights (Desktop Only to Keep Mobile Calm) */}
+              <div className="mt-5 hidden flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-white/10 py-3.5 text-xs text-[#E4DFD4] sm:flex">
                 {currentAct.metaHighlights.map((highlight, idx) => (
                   <React.Fragment key={highlight}>
                     {idx > 0 && (
@@ -961,17 +962,17 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 ))}
               </div>
 
-              {/* Action Buttons Wired to Featured Theme */}
-              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              {/* Action Buttons Wired to Featured Theme (Sleek Side-by-Side Row on Mobile) */}
+              <div className="mt-4 flex items-center justify-center gap-2 sm:mt-6 sm:justify-start sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     setIsFullscreen(false);
                     onStartOnboarding(currentAct.featuredThemeId);
                   }}
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#DEC087] px-5 text-xs font-semibold text-[#0C261F] transition-colors hover:bg-[#EAD1A1] whitespace-nowrap"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#DEC087] px-4 text-xs font-semibold text-[#0C261F] transition-colors hover:bg-[#EAD1A1] whitespace-nowrap sm:flex-none sm:min-h-[46px] sm:rounded-xl sm:px-5"
                 >
-                  <span>Pakai Tema {THEME_MANIFESTS[currentAct.featuredThemeId].shortName}</span>
+                  <span>Pakai {THEME_MANIFESTS[currentAct.featuredThemeId].shortName}</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </button>
                 <button
@@ -980,17 +981,17 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                     setIsFullscreen(false);
                     onOpenGuestDemo(currentAct.featuredThemeId);
                   }}
-                  className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-4 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-white/12 whitespace-nowrap"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-4 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-white/12 whitespace-nowrap sm:min-h-[46px] sm:rounded-xl"
                 >
                   <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Buka Layar Tamu</span>
+                  <span>Layar Tamu</span>
                 </button>
               </div>
             </motion.div>
           </div>
 
-          {/* Right 7 Columns: Live Choreographed Visual Stage */}
-          <div className="min-w-0 lg:col-span-7">
+          {/* Visual Stage: FIRST on Mobile, Right 7 Columns on Desktop */}
+          <div className="order-1 min-w-0 lg:order-2 lg:col-span-7">
             {shouldMountStage ? (
               <motion.div
                 key={currentAct.id}
@@ -1009,16 +1010,16 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 />
               </motion.div>
             ) : (
-              <div className="min-h-[460px] sm:min-h-[500px]" aria-hidden="true" />
+              <div className="min-h-[390px] sm:min-h-[500px]" aria-hidden="true" />
             )}
           </div>
         </div>
 
-        {/* Bottom 5-Act Interactive Chapter Timeline */}
+        {/* Bottom 5-Act Interactive Chapter Timeline (Single-Row Snap Scroll on Mobile, 5-Col Grid on Desktop) */}
         <div
           role="tablist"
           aria-label="Bab animasi showcase KalaNikah"
-          className="relative z-10 grid grid-cols-2 gap-2 border-t border-white/10 pt-4 sm:grid-cols-5 sm:gap-3"
+          className="phone-screen-scroll relative z-10 -mx-1 flex gap-2 overflow-x-auto border-t border-white/10 px-1 pt-4 snap-x sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0"
         >
           {SHOWCASE_ACTS.map((act, idx) => {
             const isActive = idx === actIndex;
@@ -1037,15 +1038,15 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 aria-selected={isActive}
                 data-testid={fullscreenView ? `showcase-fs-act-${idx}` : `showcase-act-${idx}`}
                 onClick={() => goToAct(idx)}
-                className={`group flex min-h-[48px] flex-col justify-between rounded-xl px-2.5 py-2 text-left transition-colors ${
+                className={`group flex min-h-[48px] min-w-[126px] shrink-0 snap-start flex-col justify-between rounded-xl px-2.5 py-2 text-left transition-colors sm:min-w-0 ${
                   isActive
-                    ? 'bg-white/10 text-[#F7F3EB]'
-                    : 'bg-white/[0.02] text-[#9FB1AA] hover:bg-white/[0.06] hover:text-[#F7F3EB]'
+                    ? 'bg-white/12 text-[#F7F3EB] ring-1 ring-[#DEC087]/30'
+                    : 'bg-white/[0.03] text-[#9FB1AA] hover:bg-white/[0.06] hover:text-[#F7F3EB]'
                 }`}
               >
                 <div className="flex items-baseline gap-1.5 text-xs">
                   <span
-                    className={`font-mono text-[10px] tabular-nums ${
+                    className={`shrink-0 font-mono text-[10px] tabular-nums ${
                       isActive ? 'text-[#DEC087]' : 'text-white/40'
                     }`}
                   >
@@ -1079,24 +1080,24 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
         id="showcase"
         data-testid="showcase-reel"
         aria-label="Animasi Showcase Website dan Undangan KalaNikah"
-        className="border-b border-[#E5DEC9] bg-[#F8F6F1] py-14 sm:py-20"
+        className="border-b border-[#E5DEC9] bg-[#F8F6F1] py-10 sm:py-20"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          {/* Editorial Section Intro */}
-          <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          {/* Editorial Section Intro (Crisp on Mobile, Full Context on Desktop) */}
+          <div className="mb-5 flex flex-col justify-between gap-3 sm:mb-8 md:flex-row md:items-end">
             <div className="max-w-2xl">
-              <p className="text-xs font-medium tracking-[0.14em] text-[#8E6F3E]">
-                Pertunjukan Interaktif KalaNikah
+              <p className="text-[11px] font-medium tracking-[0.14em] text-[#8E6F3E] sm:text-xs">
+                Pertunjukan Interaktif
               </p>
               <h2
-                className="mt-2 font-editorial text-3xl font-medium leading-[1.08] text-[#111915] sm:text-5xl"
+                className="mt-1.5 font-editorial text-[28px] font-medium leading-[1.08] text-[#111915] sm:mt-2 sm:text-5xl"
                 style={{ textWrap: 'balance' }}
               >
                 Lihat langsung kualitas{' '}
-                <em className="font-normal italic text-[#0D3B2E]">studio &amp; undangannya.</em>
+                <em className="font-normal italic text-[#0D3B2E]">undangan Anda.</em>
               </h2>
             </div>
-            <p className="max-w-md text-xs leading-relaxed text-[#555A53] sm:text-sm">
+            <p className="hidden max-w-md text-sm leading-relaxed text-[#555A53] sm:block">
               Lima babak animasi langsung yang menampilkan cara kerja studio desain, gerak 2.5D
               tiap tema budaya, tampilan di WhatsApp, hingga QR Check-in resepsi.
             </p>

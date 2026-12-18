@@ -1,5 +1,11 @@
-import type { InvitationProject } from '../types/invitation';
+import type { GuestItem, InvitationData, InvitationProject } from '../types/invitation';
 import { slugifyCouple } from './validators';
+
+export type CloudSyncTarget =
+  | 'create_root'
+  | 'update_root_draft'
+  | 'publish_root_and_sync_private_draft'
+  | 'upsert_private_draft';
 
 export interface CloudAutoSyncDecisionInput {
   isCloudSignedIn: boolean;
@@ -19,6 +25,30 @@ export interface SanitizedVoucherLeadPayload {
   sourceSlug: string;
 }
 
+export interface GuestDiffResult {
+  upserts: GuestItem[];
+  removedIds: string[];
+}
+
+export interface PayloadBudgetFallbacks {
+  cover: string;
+  groom: string;
+  bride: string;
+  gallery: string;
+}
+
+export interface PayloadBudgetResult {
+  data: InvitationData;
+  trimmedCount: number;
+  finalBytes: number;
+  warning: string | null;
+}
+
+export interface CooldownCheckResult {
+  allowed: boolean;
+  retryAfterSec: number;
+}
+
 export const VOUCHER_LEAD_LIMITS = {
   contactMin: 5,
   contactMax: 254,
@@ -29,8 +59,214 @@ export const VOUCHER_LEAD_LIMITS = {
   sourceSlugMax: 80,
 } as const;
 
+export const FIRESTORE_SAFE_PAYLOAD_BYTES = 850_000;
+
 const VOUCHER_CODE_REGEX = /^[A-Z0-9-]+$/;
 const SAFE_SLUG_OR_THEME_REGEX = /^[a-z0-9-]+$/;
+
+const submissionTimestamps = new Map<string, number>();
+const COOLDOWN_STORAGE_PREFIX = 'kn_cd_v1_';
+
+/**
+ * Decides where a cloud save should write so background draft saves NEVER overwrite
+ * an already-published public invitation document.
+ */
+export function resolveCloudSyncTarget(
+  existingStatus: 'none' | 'draft' | 'published',
+  publish: boolean
+): CloudSyncTarget {
+  if (existingStatus === 'none') {
+    return 'create_root';
+  }
+  if (publish) {
+    return 'publish_root_and_sync_private_draft';
+  }
+  if (existingStatus === 'published') {
+    return 'upsert_private_draft';
+  }
+  return 'update_root_draft';
+}
+
+/**
+ * Computes exact guest upserts and deletions across all persisted Firestore fields,
+ * including phone numbers and group tags that were previously skipped.
+ */
+export function findChangedGuests(
+  prevGuests: GuestItem[],
+  nextGuests: GuestItem[]
+): GuestDiffResult {
+  const prevMap = new Map(prevGuests.map((g) => [g.id, g]));
+  const nextIds = new Set(nextGuests.map((g) => g.id));
+
+  const removedIds: string[] = [];
+  for (const oldGuest of prevGuests) {
+    if (!nextIds.has(oldGuest.id)) {
+      removedIds.push(oldGuest.id);
+    }
+  }
+
+  const upserts: GuestItem[] = [];
+  for (const item of nextGuests) {
+    const prev = prevMap.get(item.id);
+    if (
+      !prev ||
+      prev.name !== item.name ||
+      prev.group !== item.group ||
+      prev.phone !== item.phone ||
+      Boolean(prev.sent) !== Boolean(item.sent) ||
+      (prev.qrToken || '') !== (item.qrToken || '') ||
+      (prev.checkedInAt || null) !== (item.checkedInAt || null) ||
+      (prev.tableLabel || '') !== (item.tableLabel || '') ||
+      Boolean(prev.isVip) !== Boolean(item.isVip)
+    ) {
+      upserts.push(item);
+    }
+  }
+
+  return { upserts, removedIds };
+}
+
+/**
+ * Estimates UTF-8 serialized byte size of a Firestore document payload.
+ */
+export function estimateCloudPayloadBytes(payload: unknown): number {
+  const json = JSON.stringify(payload);
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(json).length;
+  }
+  return json.length * 2;
+}
+
+/**
+ * Guarantees an InvitationData object stays safely below Firestore's 1 MiB document cap
+ * even when Firebase Storage is unavailable and multiple inline base64 assets exist.
+ * Replaces inline data URLs progressively (custom audio -> gallery from end -> portraits -> cover).
+ */
+export function enforceFirestorePayloadBudget(
+  input: InvitationData,
+  fallbacks: PayloadBudgetFallbacks,
+  maxBytes = FIRESTORE_SAFE_PAYLOAD_BYTES
+): PayloadBudgetResult {
+  const clone = JSON.parse(JSON.stringify(input)) as InvitationData;
+  let trimmedCount = 0;
+
+  let currentBytes = estimateCloudPayloadBytes(clone);
+  if (currentBytes <= maxBytes) {
+    return { data: clone, trimmedCount: 0, finalBytes: currentBytes, warning: null };
+  }
+
+  if (clone.customAudioDataUrl && clone.customAudioDataUrl.startsWith('data:')) {
+    clone.customAudioDataUrl = null;
+    trimmedCount += 1;
+    currentBytes = estimateCloudPayloadBytes(clone);
+  }
+
+  if (currentBytes > maxBytes && Array.isArray(clone.gallery?.photos)) {
+    for (let i = clone.gallery.photos.length - 1; i >= 0 && currentBytes > maxBytes; i -= 1) {
+      const photo = clone.gallery.photos[i];
+      if (photo && typeof photo.url === 'string' && photo.url.startsWith('data:')) {
+        clone.gallery.photos[i] = { ...photo, url: fallbacks.gallery };
+        trimmedCount += 1;
+        currentBytes = estimateCloudPayloadBytes(clone);
+      }
+    }
+  }
+
+  if (currentBytes > maxBytes && clone.couple_profile?.bridePhoto?.startsWith('data:')) {
+    clone.couple_profile.bridePhoto = fallbacks.bride;
+    trimmedCount += 1;
+    currentBytes = estimateCloudPayloadBytes(clone);
+  }
+
+  if (currentBytes > maxBytes && clone.couple_profile?.groomPhoto?.startsWith('data:')) {
+    clone.couple_profile.groomPhoto = fallbacks.groom;
+    trimmedCount += 1;
+    currentBytes = estimateCloudPayloadBytes(clone);
+  }
+
+  if (currentBytes > maxBytes && clone.cover?.coverPhoto?.startsWith('data:')) {
+    clone.cover.coverPhoto = fallbacks.cover;
+    trimmedCount += 1;
+    currentBytes = estimateCloudPayloadBytes(clone);
+  }
+
+  const warning =
+    trimmedCount > 0
+      ? `${trimmedCount} media inline otomatis disesuaikan agar ukuran dokumen tetap aman di bawah batas 1 MB Cloud Firestore.`
+      : null;
+
+  return {
+    data: clone,
+    trimmedCount,
+    finalBytes: currentBytes,
+    warning,
+  };
+}
+
+function readCooldownTimestamp(key: string): number {
+  const inMemory = submissionTimestamps.get(key) ?? 0;
+  let stored = 0;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(`${COOLDOWN_STORAGE_PREFIX}${key}`);
+      if (raw) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed > 0) stored = parsed;
+      }
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+  return Math.max(inMemory, stored);
+}
+
+/**
+ * Polite client-side rate limiter for public write-open endpoints (wishes, gift confirmations, vouchers).
+ */
+export function checkPublicSubmissionCooldown(
+  key: string,
+  cooldownMs: number,
+  nowMs = Date.now()
+): CooldownCheckResult {
+  if (cooldownMs <= 0) return { allowed: true, retryAfterSec: 0 };
+  const lastTs = readCooldownTimestamp(key);
+  if (!lastTs) return { allowed: true, retryAfterSec: 0 };
+  const elapsed = nowMs - lastTs;
+  if (elapsed >= cooldownMs) {
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  return {
+    allowed: false,
+    retryAfterSec: Math.max(1, Math.ceil((cooldownMs - elapsed) / 1000)),
+  };
+}
+
+export function recordPublicSubmission(key: string, nowMs = Date.now()): void {
+  submissionTimestamps.set(key, nowMs);
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(`${COOLDOWN_STORAGE_PREFIX}${key}`, String(nowMs));
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
+export function resetPublicSubmissionCooldowns(): void {
+  submissionTimestamps.clear();
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const toRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(COOLDOWN_STORAGE_PREFIX)) toRemove.push(k);
+      }
+      for (const k of toRemove) sessionStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
 
 /**
  * Preserves the active slug once an invitation has been published or synced to Cloud

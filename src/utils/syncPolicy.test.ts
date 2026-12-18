@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDefaultProject } from '../data/defaultInvitation';
+import { createDefaultInvitationData, createDefaultProject } from '../data/defaultInvitation';
+import type { GuestItem } from '../types/invitation';
 import {
+  checkPublicSubmissionCooldown,
+  enforceFirestorePayloadBudget,
+  estimateCloudPayloadBytes,
+  findChangedGuests,
   mergeCloudProjectsWithLocal,
   normalizeCustomSlug,
+  recordPublicSubmission,
+  resetPublicSubmissionCooldowns,
   resolveAutosaveSlug,
+  resolveCloudSyncTarget,
   sanitizeVoucherLeadForCloud,
   shouldTriggerDebouncedCloudSync,
 } from './syncPolicy';
@@ -15,6 +23,130 @@ test('resolveAutosaveSlug preserves locked slug on published/cloud-synced invita
     resolveAutosaveSlug('bagas-nadin', 'Raka', 'Sinta', false),
     'raka-sinta'
   );
+});
+
+test('resolveCloudSyncTarget isolates draft saves on published invitations to private/draft', () => {
+  assert.equal(resolveCloudSyncTarget('none', false), 'create_root');
+  assert.equal(resolveCloudSyncTarget('none', true), 'create_root');
+  assert.equal(resolveCloudSyncTarget('draft', false), 'update_root_draft');
+  assert.equal(resolveCloudSyncTarget('draft', true), 'publish_root_and_sync_private_draft');
+  assert.equal(resolveCloudSyncTarget('published', false), 'upsert_private_draft');
+  assert.equal(resolveCloudSyncTarget('published', true), 'publish_root_and_sync_private_draft');
+});
+
+test('findChangedGuests detects phone, group, table, VIP, check-in, additions, and deletions', () => {
+  const prev: GuestItem[] = [
+    {
+      id: 'g-1',
+      name: 'Bapak Irwan',
+      group: 'Keluarga',
+      phone: '081200001111',
+      sent: false,
+      qrToken: 'KN-BAGAS-0001',
+      checkedInAt: null,
+      tableLabel: 'A1',
+      isVip: true,
+    },
+    {
+      id: 'g-2',
+      name: 'Ibu Sari',
+      group: 'Kantor',
+      phone: '081200002222',
+      sent: true,
+      qrToken: 'KN-BAGAS-0002',
+      checkedInAt: null,
+      tableLabel: 'B2',
+      isVip: false,
+    },
+    {
+      id: 'g-3',
+      name: 'Raka',
+      group: 'Teman',
+      phone: '',
+      sent: false,
+      qrToken: 'KN-BAGAS-0003',
+      checkedInAt: null,
+    },
+  ];
+
+  const next: GuestItem[] = [
+    // Unchanged
+    { ...prev[0] },
+    // Updated phone + group only (previously missed!)
+    { ...prev[1], phone: '081299998888', group: 'VIP Kantor' },
+    // Newly added guest (g-3 removed)
+    {
+      id: 'g-4',
+      name: 'Dina',
+      group: 'Kampus',
+      phone: '085612345678',
+      sent: false,
+      qrToken: 'KN-BAGAS-0004',
+      checkedInAt: null,
+    },
+  ];
+
+  const diff = findChangedGuests(prev, next);
+  assert.deepEqual(diff.removedIds, ['g-3']);
+  assert.deepEqual(
+    diff.upserts.map((g) => g.id),
+    ['g-2', 'g-4']
+  );
+  assert.equal(diff.upserts[0].phone, '081299998888');
+  assert.equal(diff.upserts[0].group, 'VIP Kantor');
+});
+
+test('enforceFirestorePayloadBudget trims inline base64 media cleanly when document exceeds budget', () => {
+  const data = createDefaultInvitationData('minimalis-japandi');
+  const bigChunk = `data:image/jpeg;base64,${'A'.repeat(220_000)}`;
+  data.customAudioDataUrl = `data:audio/mpeg;base64,${'B'.repeat(160_000)}`;
+  data.cover.coverPhoto = bigChunk;
+  data.couple_profile.groomPhoto = bigChunk;
+  data.couple_profile.bridePhoto = bigChunk;
+  data.gallery.photos = [
+    { id: 'p1', url: bigChunk, caption: 'Satu' },
+    { id: 'p2', url: bigChunk, caption: 'Dua' },
+  ];
+
+  const initialBytes = estimateCloudPayloadBytes(data);
+  assert.ok(initialBytes > 850_000, 'test fixture should exceed 850KB');
+
+  const result = enforceFirestorePayloadBudget(
+    data,
+    {
+      cover: '/fallback-cover.jpg',
+      groom: '/fallback-groom.jpg',
+      bride: '/fallback-bride.jpg',
+      gallery: '/fallback-gallery.jpg',
+    },
+    500_000
+  );
+
+  assert.ok(result.finalBytes <= 500_000, `expected <= 500KB, got ${result.finalBytes}`);
+  assert.ok(result.trimmedCount >= 3);
+  assert.ok(result.warning && result.warning.includes('1 MB'));
+  assert.equal(result.data.customAudioDataUrl, null);
+  assert.equal(result.data.gallery.photos[1].url, '/fallback-gallery.jpg');
+});
+
+test('checkPublicSubmissionCooldown rate-limits rapid duplicate submissions and unlocks after window', () => {
+  resetPublicSubmissionCooldowns();
+  const key = 'wish:bagas-nadin';
+
+  assert.deepEqual(checkPublicSubmissionCooldown(key, 15_000, 100_000), {
+    allowed: true,
+    retryAfterSec: 0,
+  });
+
+  recordPublicSubmission(key, 100_000);
+
+  const blocked = checkPublicSubmissionCooldown(key, 15_000, 104_200);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.retryAfterSec, 11);
+
+  const allowedAgain = checkPublicSubmissionCooldown(key, 15_000, 115_000);
+  assert.deepEqual(allowedAgain, { allowed: true, retryAfterSec: 0 });
+  resetPublicSubmissionCooldowns();
 });
 
 test('normalizeCustomSlug sanitizes invalid characters and rejects slugs under 2 chars', () => {

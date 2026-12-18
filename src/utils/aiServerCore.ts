@@ -403,7 +403,7 @@ export async function runAiThemeMatcher(
     'Analisis foto pre-wedding Indonesia ini bersama 5 warna dominan hasil ekstraksi kanvas:',
     `Warna dominan: ${hexColors.join(', ') || 'Tidak tersedia'}`,
     '',
-    'Daftar 12 tema yang tersedia di KalaNikah (pilih tepat 2 terbaik):',
+    'Daftar 13 tema yang tersedia di KalaNikah (pilih tepat 2 terbaik):',
     '1. minimalis-japandi (Minimalis Studio, gading hangat, editorial arsitektural)',
     '2. keraton-jawa-25d (Kebaya Jawa, beskap, pendopo kayu, sogan & emas)',
     '3. islami-syari (Busana Muslim/syar’i, nuansa teduh zamrud/pasir)',
@@ -416,6 +416,7 @@ export async function runAiThemeMatcher(
     '10. pendopo-cahaya-cinematic (Panggung gerbang kayu 2.5D, cahaya lilin pendopo)',
     '11. layar-kisah-cinema (Film editorial 35mm, letterbox sinema modern)',
     '12. ranah-minang-diorama (Diorama Rumah Gadang toile marun 2.5D klasik)',
+    '13. istana-kaca-botani (Konservatori rumah kaca Victoria 2.5D, lampu kristal, anggrek putih, zamrud & emas)',
     '',
     'Deteksi nuansa busana & lokasi (detectedVibe, singkat 2-5 kata Bahasa Indonesia), buat ringkasan 1 kalimat Bahasa Indonesia (summary), tentukan apakah tema cocok dengan kanvas gelap (preferDark boolean), buat nama palet warna puitis Bahasa Indonesia (paletteName), dan rekomendasikan tepat 2 themeId berbeda beserta alasan Bahasa Indonesia (reason) dan skor kecocokan 80-99 (score).',
   ].join('\n');

@@ -252,6 +252,171 @@
         }
       },
       "required": ["contact", "contactType", "code", "discountPercent", "themeId", "createdAt"]
+    },
+    "InvitationPrivateDraft": {
+      "title": "InvitationPrivateDraft",
+      "description": "Owner-only unpublished draft snapshot isolated from the public published invitation document.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "themeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "data": {
+          "type": "object",
+          "description": "Native Firestore map of unpublished draft invitation settings and sections."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["slug", "ownerUid", "themeId", "data", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "User request for full Studio access, reviewed and approved or revoked strictly by the owner admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "revoked"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "whatsapp", "note", "status", "createdAt", "updatedAt"]
+    },
+    "AccessInvite": {
+      "title": "AccessInvite",
+      "description": "Owner-managed email pre-approval grant allowing a verified Google user immediate Studio access upon sign-in.",
+      "type": "object",
+      "properties": {
+        "emailKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["emailKey", "email", "label", "note", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "AccessControlConfig": {
+      "title": "AccessControlConfig",
+      "description": "Global Studio access gate configuration controlled exclusively by the owner admin.",
+      "type": "object",
+      "properties": {
+        "requireApproval": {
+          "type": "boolean"
+        },
+        "gateMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "adminContactWa": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["requireApproval", "gateMessage", "adminContactWa", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -259,9 +424,25 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private authenticated studio owner profile."
     },
+    "/accessRequests/{userId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Per-user Studio access request and approval status (readable by owner user or admin, reviewable strictly by admin)."
+    },
+    "/accessInvites/{emailKey}": {
+      "schema": { "$ref": "#/entities/AccessInvite" },
+      "description": "Admin-managed pre-approved email allowlist keyed by normalized email key."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AccessControlConfig" },
+      "description": "Global application access control settings (`configId == 'accessControl'`)."
+    },
     "/invitations/{invitationId}": {
       "schema": { "$ref": "#/entities/Invitation" },
-      "description": "Wedding invitation records; publicly readable by slug when published, writable only by verified owner."
+      "description": "Wedding invitation records; publicly readable by slug when published, writable only by verified approved owner."
+    },
+    "/invitations/{invitationId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/InvitationPrivateDraft" },
+      "description": "Owner-only private draft snapshot (`docId == 'draft'`) so editing never overwrites live published data."
     },
     "/invitations/{invitationId}/wishes/{wishId}": {
       "schema": { "$ref": "#/entities/InvitationWish" },

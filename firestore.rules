@@ -11,6 +11,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 128 && key.matches('^[a-z0-9_\\-]+$');
+    }
+
     function isValidSlug(slug) {
       return slug is string && slug.size() >= 2 && slug.size() <= 80 && slug.matches('^[a-z0-9\\-]+$');
     }
@@ -28,11 +32,66 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
     }
 
     function isOwnerUid(uid) {
       return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function authEmailKey() {
+      return authEmailLower()
+        .replace('@', '-at-')
+        .replace('\\.', '-dot-')
+        .replace('[^a-z0-9\\-]', '_');
+    }
+
+    // Bootstrapped owner admin (verified Google email strictly required)
+    function isAdmin() {
+      return isVerifiedUser() && authEmailLower() == 'yusufdarwis440@gmail.com';
+    }
+
+    // ── Studio Access Control Gate (Server-Side Enforcement) ────────────────
+    function accessRequestPath(uid) {
+      return /databases/$(database)/documents/accessRequests/$(uid);
+    }
+
+    function accessInvitePath(emailKey) {
+      return /databases/$(database)/documents/accessInvites/$(emailKey);
+    }
+
+    function accessConfigPath() {
+      return /databases/$(database)/documents/appConfig/accessControl;
+    }
+
+    function isAccessGateOpen() {
+      return exists(accessConfigPath())
+        && get(accessConfigPath()).data.requireApproval == false;
+    }
+
+    function isExplicitlyDeniedAccess() {
+      return exists(accessRequestPath(request.auth.uid))
+        && get(accessRequestPath(request.auth.uid)).data.status in ['revoked', 'rejected'];
+    }
+
+    function hasApprovedAccess() {
+      return isAdmin()
+        || isAccessGateOpen()
+        || (
+          exists(accessRequestPath(request.auth.uid))
+          && get(accessRequestPath(request.auth.uid)).data.status == 'approved'
+        )
+        || (
+          !isExplicitlyDeniedAccess()
+          && exists(accessInvitePath(authEmailKey()))
+        );
     }
 
     // Master Gate helpers for parent invitation
@@ -71,6 +130,58 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAccessRequest(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'whatsapp', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoUrl',
+          'whatsapp',
+          'note',
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'reviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 512))
+        && data.whatsapp is string && data.whatsapp.size() <= 24
+        && data.note is string && data.note.size() <= 240
+        && data.status in ['pending', 'approved', 'rejected', 'revoked']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240))
+        && (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 254))
+        && (!('reviewedAt' in data) || data.reviewedAt == null || data.reviewedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessInvite(data, emailKey) {
+      return data.keys().hasAll(['emailKey', 'email', 'label', 'note', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['emailKey', 'email', 'label', 'note', 'grantedBy', 'createdAt', 'updatedAt'])
+        && isValidEmailKey(data.emailKey) && data.emailKey == emailKey
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.label is string && data.label.size() <= 120
+        && data.note is string && data.note.size() <= 240
+        && data.grantedBy is string && data.grantedBy.size() >= 3 && data.grantedBy.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessControlConfig(data) {
+      return data.keys().hasAll(['requireApproval', 'gateMessage', 'adminContactWa', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['requireApproval', 'gateMessage', 'adminContactWa', 'updatedBy', 'updatedAt'])
+        && data.requireApproval is bool
+        && data.gateMessage is string && data.gateMessage.size() >= 1 && data.gateMessage.size() <= 280
+        && data.adminContactWa is string && data.adminContactWa.size() <= 32
+        && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
     function isValidInvitation(data, invitationId) {
       return data.keys().hasAll([
           'slug',
@@ -106,6 +217,17 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp);
+    }
+
+    function isValidPrivateDraft(data, invitationId) {
+      return data.keys().hasAll(['slug', 'ownerUid', 'themeId', 'data', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'ownerUid', 'themeId', 'data', 'updatedAt'])
+        && isValidSlug(data.slug) && data.slug == invitationId
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.themeId is string && data.themeId.size() >= 2 && data.themeId.size() <= 64 && data.themeId.matches('^[a-z0-9\\-]+$')
+        && data.data is map
+        && data.data.keys().size() <= 32
+        && data.updatedAt is timestamp;
     }
 
     function isValidWish(data) {
@@ -159,7 +281,7 @@ service cloud.firestore {
 
     // ── /users/{userId} (Strict PII Isolation) ──────────────────────────────
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
       allow list: if false;
       allow create: if isValidId(userId)
         && isOwnerUid(userId)
@@ -173,7 +295,105 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'email', 'updatedAt']);
-      allow delete: if isValidId(userId) && isOwnerUid(userId);
+      allow delete: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+    }
+
+    // ── /accessRequests/{userId} (Studio Access Approval Queue) ─────────────
+    match /accessRequests/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidAccessRequest(incoming(), userId)
+        && incoming().email == authEmailLower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Standard user submits pending access request (never self-approved)
+          (
+            incoming().status == 'pending'
+            && (!('adminNote' in incoming()) || incoming().adminNote == '')
+            && (!('reviewedBy' in incoming()) || incoming().reviewedBy == null)
+            && (!('reviewedAt' in incoming()) || incoming().reviewedAt == null)
+          )
+          ||
+          // Action 2: Pre-invited email user auto-claims verified email allowlist grant
+          (
+            incoming().status == 'approved'
+            && (!('adminNote' in incoming()) || incoming().adminNote == '')
+            && ('reviewedBy' in incoming() && incoming().reviewedBy == 'pre-approved-email')
+            && ('reviewedAt' in incoming() && incoming().reviewedAt == request.time)
+            && exists(accessInvitePath(authEmailKey()))
+          )
+        );
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidAccessRequest(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin approves, rejects, or revokes a user request
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'reviewedAt', 'updatedAt'])
+            && ('reviewedBy' in incoming() && incoming().reviewedBy == authEmailLower())
+            && ('reviewedAt' in incoming() && incoming().reviewedAt == request.time)
+          )
+          ||
+          // Action 2: Owner updates pending note or resubmits after rejection (never after revocation, never self-approves)
+          (
+            isOwnerUid(userId)
+            && existing().status in ['pending', 'rejected']
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'whatsapp', 'note', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ── /accessInvites/{emailKey} (Admin Pre-Approved Email Allowlist) ──────
+    match /accessInvites/{emailKey} {
+      allow get: if isValidEmailKey(emailKey) && (
+        isAdmin()
+        || (isVerifiedUser() && emailKey == authEmailKey())
+      );
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(emailKey)
+        && isAdmin()
+        && isValidAccessInvite(incoming(), emailKey)
+        && incoming().grantedBy == authEmailLower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidEmailKey(emailKey)
+        && isAdmin()
+        && isValidAccessInvite(incoming(), emailKey)
+        && incoming().emailKey == existing().emailKey
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().grantedBy == authEmailLower()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'note', 'grantedBy', 'updatedAt']);
+      allow delete: if isValidEmailKey(emailKey) && isAdmin();
+    }
+
+    // ── /appConfig/{configId} (Global Access Lock Configuration) ────────────
+    match /appConfig/{configId} {
+      allow get: if configId == 'accessControl';
+      allow list: if false;
+      allow create: if configId == 'accessControl'
+        && isAdmin()
+        && isValidAccessControlConfig(incoming())
+        && incoming().updatedBy == authEmailLower()
+        && incoming().updatedAt == request.time;
+      allow update: if configId == 'accessControl'
+        && isAdmin()
+        && isValidAccessControlConfig(incoming())
+        && incoming().updatedBy == authEmailLower()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['requireApproval', 'gateMessage', 'adminContactWa', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
     }
 
     // ── /voucherLeads/{leadId} (Write-Once PII Dropbox) ─────────────────────
@@ -193,14 +413,16 @@ service cloud.firestore {
         resource == null
         || existing().status == 'published'
         || (isVerifiedUser() && existing().ownerUid == request.auth.uid)
+        || isAdmin()
       );
-      allow list: if isVerifiedUser() && existing().ownerUid == request.auth.uid;
+      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow create: if isValidSlug(invitationId)
         && isVerifiedUser()
         && isValidInvitation(incoming(), invitationId)
         && incoming().tier == 'trial'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && hasApprovedAccess();
       allow update: if isValidSlug(invitationId)
         && isVerifiedUser()
         && isValidInvitation(incoming(), invitationId)
@@ -211,18 +433,52 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Save draft or settings update (tier upgrades happen strictly server-side)
-          incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'data', 'updatedAt'])
+          // Action 1: Save unpublished draft directly on draft-only invitation
+          (
+            existing().status == 'draft'
+            && incoming().status == 'draft'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'data', 'updatedAt'])
+          )
           ||
-          // Action 2: Publish / republish invitation snapshot (tier upgrades happen strictly server-side)
+          // Action 2: Explicitly publish / republish invitation snapshot (tier upgrades happen strictly server-side)
           (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'themeId', 'publishedVersion', 'publishedAt', 'data', 'updatedAt'])
+            && incoming().status == 'published'
             && incoming().publishedVersion >= existing().publishedVersion
           )
-        );
+        )
+        && hasApprovedAccess();
       allow delete: if isValidSlug(invitationId)
         && isVerifiedUser()
-        && existing().ownerUid == request.auth.uid;
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // ── /invitations/{invitationId}/private/{docId} (Owner-Only Private Draft) ─
+      match /private/{docId} {
+        allow get: if isValidSlug(invitationId)
+          && docId == 'draft'
+          && isInvitationOwner(invitationId);
+        allow list: if false;
+        allow create: if isValidSlug(invitationId)
+          && docId == 'draft'
+          && isVerifiedUser()
+          && isValidPrivateDraft(incoming(), invitationId)
+          && incoming().updatedAt == request.time
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
+        allow update: if isValidSlug(invitationId)
+          && docId == 'draft'
+          && isVerifiedUser()
+          && isValidPrivateDraft(incoming(), invitationId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().slug == existing().slug
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'data', 'updatedAt'])
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
+        allow delete: if isValidSlug(invitationId)
+          && docId == 'draft'
+          && isInvitationOwner(invitationId);
+      }
 
       // ── /invitations/{invitationId}/wishes/{wishId} ───────────────────────
       match /wishes/{wishId} {
@@ -259,10 +515,12 @@ service cloud.firestore {
           && incoming().message == existing().message
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['hidden'])
-          && isInvitationOwner(invitationId);
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
         allow delete: if isValidSlug(invitationId)
           && isValidId(wishId)
-          && isInvitationOwner(invitationId);
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
       }
 
       // ── /invitations/{invitationId}/giftConfirmations/{confirmId} ─────────
@@ -280,7 +538,8 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidSlug(invitationId)
           && isValidId(confirmId)
-          && isInvitationOwner(invitationId);
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
       }
 
       // ── /invitations/{invitationId}/guests/{guestId} (Owner-Only PII) ─────
@@ -295,7 +554,8 @@ service cloud.firestore {
           && isVerifiedUser()
           && isValidGuestRecord(incoming())
           && incoming().updatedAt == request.time
-          && isInvitationOwner(invitationId);
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
         allow update: if isValidSlug(invitationId)
           && isValidId(guestId)
           && isVerifiedUser()
@@ -308,10 +568,12 @@ service cloud.firestore {
             // Action 2: Reception QR check-in timestamp toggle
             incoming().diff(existing()).affectedKeys().hasOnly(['checkedInAt', 'updatedAt'])
           )
-          && isInvitationOwner(invitationId);
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
         allow delete: if isValidSlug(invitationId)
           && isValidId(guestId)
-          && isInvitationOwner(invitationId);
+          && isInvitationOwner(invitationId)
+          && hasApprovedAccess();
       }
     }
   }

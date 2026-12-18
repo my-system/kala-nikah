@@ -12,10 +12,18 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
+  type QueryDocumentSnapshot,
   type Timestamp,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import {
+  deleteObject,
+  getDownloadURL,
+  listAll,
+  ref as storageRef,
+  uploadBytes,
+} from 'firebase/storage';
 import { auth, db, googleProvider, handleFirestoreError, OperationType, storage } from '../firebase';
 import type {
   AttendanceStatus,
@@ -32,9 +40,19 @@ import { ASSET_IMAGES, TIER_PHOTO_LIMITS } from '../data/themes';
 import { normalizeInvitationData } from './storage';
 import { generateGuestQrToken, GIFT_CONFIRM_LIMITS } from './qrCheckIn';
 import { compressDataUrlForCloud } from './imageResize';
-import { sanitizeVoucherLeadForCloud } from './syncPolicy';
+import {
+  checkPublicSubmissionCooldown,
+  enforceFirestorePayloadBudget,
+  recordPublicSubmission,
+  resolveCloudSyncTarget,
+  sanitizeVoucherLeadForCloud,
+} from './syncPolicy';
 
 const SAFE_SLUG_REGEX = /^[a-z0-9-]+$/;
+const FIRESTORE_BATCH_CHUNK_SIZE = 400;
+const WISH_COOLDOWN_MS = 15_000;
+const GIFT_COOLDOWN_MS = 20_000;
+const VOUCHER_COOLDOWN_MS = 30_000;
 
 export function sanitizeCloudSlug(rawSlug: string): string {
   const cleaned = rawSlug
@@ -105,8 +123,8 @@ async function tryUploadMediaToStorage(
 
 /**
  * Prepares invitation media for cloud sync: prefers Firebase Storage CDN URLs for
- * uploaded photos & custom audio, and falls back gracefully to compact JPEG
- * compression when Storage is unavailable so documents remain under Firestore's 1MB cap.
+ * uploaded photos & custom audio, falls back gracefully to compact JPEG compression,
+ * and enforces a strict < 850 KB UTF-8 budget so documents never breach Firestore's 1 MiB cap.
  */
 async function prepareInvitationDataForCloud(
   data: InvitationData,
@@ -210,10 +228,45 @@ async function prepareInvitationDataForCloud(
   }
   clone.gallery.photos = processedGallery;
 
+  const budgeted = enforceFirestorePayloadBudget(clone, {
+    cover: ASSET_IMAGES.coverJapandi,
+    groom: ASSET_IMAGES.portraitGroom,
+    bride: ASSET_IMAGES.portraitBride,
+    gallery: ASSET_IMAGES.galleryVenue,
+  });
+  if (budgeted.warning) {
+    warnings.push(budgeted.warning);
+  }
+
   return {
-    cloudData: clone as unknown as Record<string, unknown>,
+    cloudData: budgeted.data as unknown as Record<string, unknown>,
     warnings,
   };
+}
+
+async function upsertPrivateDraftDoc(
+  slug: string,
+  ownerUid: string,
+  themeId: string,
+  cloudData: Record<string, unknown>
+): Promise<void> {
+  const privateDraftRef = doc(db, 'invitations', slug, 'private', 'draft');
+  const existingPrivate = await getDoc(privateDraftRef);
+  if (!existingPrivate.exists()) {
+    await setDoc(privateDraftRef, {
+      slug,
+      ownerUid,
+      themeId,
+      data: cloudData,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await updateDoc(privateDraftRef, {
+      themeId,
+      data: cloudData,
+      updatedAt: serverTimestamp(),
+    });
+  }
 }
 
 export async function getCurrentAuthIdToken(): Promise<string | null> {
@@ -228,12 +281,13 @@ export async function getCurrentAuthIdToken(): Promise<string | null> {
 
 export function buildUserSessionFromFirebaseUser(user: User): UserSession {
   const displayName = (user.displayName || user.email?.split('@')[0] || 'Pemilik Studio').trim();
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('') || 'KN';
+  const initials =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'KN';
 
   return {
     uid: user.uid,
@@ -292,12 +346,14 @@ export async function signOutFromCloud(): Promise<void> {
 }
 
 /**
- * Publishes or updates the studio invitation in `/invitations/{slug}`.
+ * Publishes or updates the studio invitation in Cloud Firestore.
+ * Draft edits on already-published invitations are isolated inside `/invitations/{slug}/private/draft`
+ * so live public guests never see unfinished edits until explicit Publish.
  */
 export async function syncInvitationToCloud(
   project: InvitationProject,
   publish: boolean
-): Promise<{ slug: string; syncedAt: string; warnings: string[] }> {
+): Promise<{ slug: string; syncedAt: string; warnings: string[]; savedToPrivateDraft: boolean }> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
     throw new Error('Silakan masuk dengan akun Google terlebih dahulu untuk sinkronisasi cloud.');
@@ -316,7 +372,24 @@ export async function syncInvitationToCloud(
 
   try {
     const existingSnap = await getDoc(ref);
-    if (!existingSnap.exists()) {
+    if (existingSnap.exists()) {
+      const existingOwner = existingSnap.data()?.ownerUid;
+      if (existingOwner && existingOwner !== user.uid) {
+        throw new Error(
+          `Slug "${slug}" sudah digunakan akun lain. Ubah tautan slug undangan Anda terlebih dahulu.`
+        );
+      }
+    }
+
+    const existingStatus: 'none' | 'draft' | 'published' = !existingSnap.exists()
+      ? 'none'
+      : existingSnap.data()?.status === 'published'
+      ? 'published'
+      : 'draft';
+
+    const target = resolveCloudSyncTarget(existingStatus, publish);
+
+    if (target === 'create_root') {
       await setDoc(ref, {
         slug,
         ownerUid: user.uid,
@@ -329,36 +402,39 @@ export async function syncInvitationToCloud(
         updatedAt: serverTimestamp(),
         ...(publish ? { publishedAt: serverTimestamp() } : {}),
       });
-    } else {
-      const existingOwner = existingSnap.data()?.ownerUid;
-      if (existingOwner && existingOwner !== user.uid) {
-        throw new Error(
-          `Slug "${slug}" sudah digunakan akun lain. Ubah tautan slug undangan Anda terlebih dahulu.`
-        );
-      }
-
       if (publish) {
-        await updateDoc(ref, {
-          status: 'published',
-          themeId: sourceData.themeId,
-          publishedVersion: Math.max(
-            Number(existingSnap.data()?.publishedVersion || 0),
-            Math.max(1, project.publishedVersion)
-          ),
-          publishedAt: serverTimestamp(),
-          data: cloudData,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(ref, {
-          themeId: sourceData.themeId,
-          data: cloudData,
-          updatedAt: serverTimestamp(),
-        });
+        await upsertPrivateDraftDoc(slug, user.uid, sourceData.themeId, cloudData);
       }
+    } else if (target === 'update_root_draft') {
+      await updateDoc(ref, {
+        themeId: sourceData.themeId,
+        data: cloudData,
+        updatedAt: serverTimestamp(),
+      });
+    } else if (target === 'publish_root_and_sync_private_draft') {
+      await updateDoc(ref, {
+        status: 'published',
+        themeId: sourceData.themeId,
+        publishedVersion: Math.max(
+          Number(existingSnap.data()?.publishedVersion || 0),
+          Math.max(1, project.publishedVersion)
+        ),
+        publishedAt: serverTimestamp(),
+        data: cloudData,
+        updatedAt: serverTimestamp(),
+      });
+      await upsertPrivateDraftDoc(slug, user.uid, sourceData.themeId, cloudData);
+    } else {
+      // target === 'upsert_private_draft': keep published root untouched
+      await upsertPrivateDraftDoc(slug, user.uid, sourceData.themeId, cloudData);
     }
 
-    return { slug, syncedAt: new Date().toISOString(), warnings };
+    return {
+      slug,
+      syncedAt: new Date().toISOString(),
+      warnings,
+      savedToPrivateDraft: target === 'upsert_private_draft',
+    };
   } catch (error) {
     if (error instanceof Error && error.message.includes('Slug "')) {
       throw error;
@@ -367,13 +443,56 @@ export async function syncInvitationToCloud(
   }
 }
 
+async function deleteSubcollectionInBatches(
+  slug: string,
+  subcollectionName: 'wishes' | 'giftConfirmations' | 'guests'
+): Promise<void> {
+  const colRef = collection(db, 'invitations', slug, subcollectionName);
+  // Loop in chunks of 400 to stay well under Firestore's 500-op WriteBatch limit
+  for (let round = 0; round < 25; round += 1) {
+    const snap = await getDocs(query(colRef, limit(FIRESTORE_BATCH_CHUNK_SIZE)));
+    if (snap.empty) break;
+    const batch = writeBatch(db);
+    snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+    await batch.commit();
+    if (snap.size < FIRESTORE_BATCH_CHUNK_SIZE) break;
+  }
+}
+
+/**
+ * Performs a clean cascade delete: wipes private draft, wishes, gift confirmations,
+ * and guest records BEFORE deleting the parent invitation document (preserving parent-based
+ * Firestore rule authorization), followed by best-effort Firebase Storage cleanup.
+ */
 export async function deleteCloudInvitation(rawSlug: string): Promise<void> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return;
   const slug = sanitizeCloudSlug(rawSlug);
   const path = `invitations/${slug}`;
   try {
+    // 1. Delete subcollections & private draft while parent document still exists for owner rules
+    try {
+      await deleteDoc(doc(db, 'invitations', slug, 'private', 'draft'));
+    } catch {
+      // Private draft may not exist on draft-only invitations
+    }
+    await deleteSubcollectionInBatches(slug, 'wishes');
+    await deleteSubcollectionInBatches(slug, 'giftConfirmations');
+    await deleteSubcollectionInBatches(slug, 'guests');
+
+    // 2. Delete parent invitation document
     await deleteDoc(doc(db, 'invitations', slug));
+
+    // 3. Best-effort Firebase Storage asset cleanup for this invitation folder
+    try {
+      const folderRef = storageRef(storage, `invitations/${user.uid}/${slug}`);
+      const listing = await listAll(folderRef);
+      if (listing.items.length > 0) {
+        await Promise.allSettled(listing.items.map((itemRef) => deleteObject(itemRef)));
+      }
+    } catch {
+      // Ignore when Storage bucket is unconfigured or folder is empty
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -411,7 +530,8 @@ export async function fetchPublicInvitationBySlug(
 }
 
 /**
- * Lists all invitations owned by the currently signed-in verified Google account.
+ * Lists all invitations owned by the currently signed-in verified Google account,
+ * hydrating unpublished edits from `/invitations/{slug}/private/draft` when available.
  */
 export async function listOwnedCloudInvitations(): Promise<InvitationProject[]> {
   const user = auth.currentUser;
@@ -426,31 +546,89 @@ export async function listOwnedCloudInvitations(): Promise<InvitationProject[]> 
       limit(25)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => {
-      const raw = docSnap.data();
-      const slug = sanitizeCloudSlug(String(raw.slug || docSnap.id));
-      const normalized = normalizeInvitationData(raw.data);
-      return {
-        id: `cloud-${slug}`,
-        slug,
-        tier: raw.tier || 'premium',
-        status: raw.status === 'published' ? 'published' : 'draft',
-        publishedVersion: Number(raw.publishedVersion || 1),
-        publishedAt: raw.publishedAt ? toIsoString(raw.publishedAt) : null,
-        updatedAt: toIsoString(raw.updatedAt),
-        ownerUid: user.uid,
-        cloudSyncedAt: toIsoString(raw.updatedAt),
-        draftJson: normalized,
-        publishedJson: raw.status === 'published' ? normalized : null,
-      } as InvitationProject;
-    });
+
+    const hydrated = await Promise.all(
+      snap.docs.map(async (docSnap) => {
+        const raw = docSnap.data();
+        const slug = sanitizeCloudSlug(String(raw.slug || docSnap.id));
+        const normalizedRoot = normalizeInvitationData(raw.data);
+        const rootUpdatedAt = toIsoString(raw.updatedAt);
+        const isPublished = raw.status === 'published';
+
+        let draftJson = normalizedRoot;
+        let effectiveUpdatedAt = rootUpdatedAt;
+
+        if (isPublished) {
+          try {
+            const privateSnap = await getDoc(doc(db, 'invitations', slug, 'private', 'draft'));
+            if (privateSnap.exists()) {
+              const pData = privateSnap.data();
+              draftJson = normalizeInvitationData(pData.data);
+              const privateUpdatedAt = toIsoString(pData.updatedAt);
+              if (privateUpdatedAt > effectiveUpdatedAt) {
+                effectiveUpdatedAt = privateUpdatedAt;
+              }
+            }
+          } catch {
+            // Fall back to published root snapshot if private draft does not exist yet
+          }
+        }
+
+        return {
+          id: `cloud-${slug}`,
+          slug,
+          tier: raw.tier || 'premium',
+          status: isPublished ? 'published' : 'draft',
+          publishedVersion: Number(raw.publishedVersion || 1),
+          publishedAt: raw.publishedAt ? toIsoString(raw.publishedAt) : null,
+          updatedAt: effectiveUpdatedAt,
+          ownerUid: user.uid,
+          cloudSyncedAt: effectiveUpdatedAt,
+          draftJson,
+          publishedJson: isPublished ? normalizedRoot : null,
+        } as InvitationProject;
+      })
+    );
+
+    return hydrated;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
+function mapWishDoc(docSnap: QueryDocumentSnapshot): RsvpWish {
+  const d = docSnap.data();
+  const sessionChoice: RsvpSessionChoice | undefined =
+    d.sessionChoice === 'akad' || d.sessionChoice === 'resepsi' || d.sessionChoice === 'keduanya'
+      ? d.sessionChoice
+      : undefined;
+  return {
+    id: docSnap.id,
+    guestName: String(d.guestName || 'Tamu Undangan'),
+    attendance: (d.attendance as AttendanceStatus) || 'hadir',
+    guestCount: Number(d.guestCount ?? 1),
+    sessionChoice,
+    message: String(d.message || ''),
+    hidden: Boolean(d.hidden),
+    createdAt: toIsoString(d.createdAt),
+  };
+}
+
+function isMissingCompositeIndexError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String((error as { code?: unknown }).code || '') : '';
+  const message = 'message' in error ? String((error as { message?: unknown }).message || '') : '';
+  return (
+    code === 'failed-precondition' ||
+    message.toLowerCase().includes('requires an index') ||
+    message.toLowerCase().includes('failed-precondition')
+  );
+}
+
 /**
  * Subscribes to live wishes on a published or owned cloud invitation.
+ * Automatically falls back to client-sorted public query if the composite index
+ * (`hidden ASC, createdAt DESC`) has not been deployed yet.
  */
 export function subscribeCloudWishes(
   rawSlug: string,
@@ -462,33 +640,44 @@ export function subscribeCloudWishes(
   const path = `invitations/${slug}/wishes`;
   const wishesCol = collection(db, 'invitations', slug, 'wishes');
 
+  let active = true;
+  let fallbackUnsub: (() => void) | null = null;
+
   const q = includeHiddenForOwner
     ? query(wishesCol, orderBy('createdAt', 'desc'), limit(50))
     : query(wishesCol, where('hidden', '==', false), orderBy('createdAt', 'desc'), limit(50));
 
-  return onSnapshot(
+  const primaryUnsub = onSnapshot(
     q,
     (snapshot) => {
-      const items: RsvpWish[] = snapshot.docs.map((docSnap) => {
-        const d = docSnap.data();
-        const sessionChoice: RsvpSessionChoice | undefined =
-          d.sessionChoice === 'akad' || d.sessionChoice === 'resepsi' || d.sessionChoice === 'keduanya'
-            ? d.sessionChoice
-            : undefined;
-        return {
-          id: docSnap.id,
-          guestName: String(d.guestName || 'Tamu Undangan'),
-          attendance: (d.attendance as AttendanceStatus) || 'hadir',
-          guestCount: Number(d.guestCount ?? 1),
-          sessionChoice,
-          message: String(d.message || ''),
-          hidden: Boolean(d.hidden),
-          createdAt: toIsoString(d.createdAt),
-        };
-      });
-      onData(items);
+      if (!active) return;
+      onData(snapshot.docs.map(mapWishDoc));
     },
     (error) => {
+      if (!active) return;
+      if (!includeHiddenForOwner && isMissingCompositeIndexError(error) && !fallbackUnsub) {
+        const fallbackQuery = query(wishesCol, where('hidden', '==', false), limit(50));
+        fallbackUnsub = onSnapshot(
+          fallbackQuery,
+          (fallbackSnap) => {
+            if (!active) return;
+            const sorted = fallbackSnap.docs
+              .map(mapWishDoc)
+              .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+            onData(sorted);
+          },
+          (fallbackError) => {
+            if (!active) return;
+            try {
+              handleFirestoreError(fallbackError, OperationType.LIST, path);
+            } catch (wrapped) {
+              onError?.(wrapped as Error);
+            }
+          }
+        );
+        return;
+      }
+
       try {
         handleFirestoreError(error, OperationType.LIST, path);
       } catch (wrapped) {
@@ -496,6 +685,14 @@ export function subscribeCloudWishes(
       }
     }
   );
+
+  return () => {
+    active = false;
+    primaryUnsub();
+    if (fallbackUnsub) {
+      fallbackUnsub();
+    }
+  };
 }
 
 /**
@@ -513,6 +710,14 @@ export async function submitCloudWish(
   }
 ): Promise<string> {
   const slug = sanitizeCloudSlug(rawSlug);
+  const cooldownKey = `wish:${slug}`;
+  const cooldown = checkPublicSubmissionCooldown(cooldownKey, WISH_COOLDOWN_MS);
+  if (!cooldown.allowed) {
+    throw new Error(
+      `Mohon tunggu ${cooldown.retryAfterSec} detik sebelum mengirim ucapan berikutnya.`
+    );
+  }
+
   const wishId = `wsh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const path = `invitations/${slug}/wishes/${wishId}`;
 
@@ -533,6 +738,7 @@ export async function submitCloudWish(
       payload.sessionChoice = input.sessionChoice;
     }
     await setDoc(doc(db, 'invitations', slug, 'wishes', wishId), payload);
+    recordPublicSubmission(cooldownKey);
     return wishId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -561,6 +767,14 @@ export async function submitCloudGiftConfirmation(
   input: Omit<GiftConfirmation, 'id' | 'createdAt'>
 ): Promise<string> {
   const slug = sanitizeCloudSlug(rawSlug);
+  const cooldownKey = `gift:${slug}`;
+  const cooldown = checkPublicSubmissionCooldown(cooldownKey, GIFT_COOLDOWN_MS);
+  if (!cooldown.allowed) {
+    throw new Error(
+      `Mohon tunggu ${cooldown.retryAfterSec} detik sebelum mengirim konfirmasi tanda kasih lagi.`
+    );
+  }
+
   const confirmId = `gift-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const path = `invitations/${slug}/giftConfirmations/${confirmId}`;
   try {
@@ -571,6 +785,7 @@ export async function submitCloudGiftConfirmation(
       message: input.message.slice(0, GIFT_CONFIRM_LIMITS.messageMax),
       createdAt: serverTimestamp(),
     });
+    recordPublicSubmission(cooldownKey);
     return confirmId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -659,6 +874,21 @@ export function subscribeCloudGuests(
   );
 }
 
+function buildGuestFirestorePayload(slug: string, guest: GuestItem) {
+  const qrToken = guest.qrToken || generateGuestQrToken(slug, guest.name);
+  return {
+    name: guest.name.trim().slice(0, 100),
+    group: (guest.group || 'Tamu').trim().slice(0, 60),
+    phone: (guest.phone || '').trim().slice(0, 24),
+    sent: Boolean(guest.sent),
+    qrToken,
+    checkedInAt: guest.checkedInAt ? guest.checkedInAt.slice(0, 40) : null,
+    tableLabel: (guest.tableLabel || '').trim().slice(0, 40),
+    isVip: Boolean(guest.isVip),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 /**
  * Syncs a guest roster record (including QR check-in timestamp) to owner-only subcollection.
  */
@@ -668,20 +898,12 @@ export async function syncCloudGuestRecord(rawSlug: string, guest: GuestItem): P
   const slug = sanitizeCloudSlug(rawSlug);
   const safeGuestId = guest.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `gst-${Date.now()}`;
   const path = `invitations/${slug}/guests/${safeGuestId}`;
-  const qrToken = guest.qrToken || generateGuestQrToken(slug, guest.name);
 
   try {
-    await setDoc(doc(db, 'invitations', slug, 'guests', safeGuestId), {
-      name: guest.name.trim().slice(0, 100),
-      group: (guest.group || 'Tamu').trim().slice(0, 60),
-      phone: (guest.phone || '').trim().slice(0, 24),
-      sent: Boolean(guest.sent),
-      qrToken,
-      checkedInAt: guest.checkedInAt ? guest.checkedInAt.slice(0, 40) : null,
-      tableLabel: (guest.tableLabel || '').trim().slice(0, 40),
-      isVip: Boolean(guest.isVip),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'invitations', slug, 'guests', safeGuestId),
+      buildGuestFirestorePayload(slug, guest)
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -702,6 +924,55 @@ export async function deleteCloudGuestRecord(rawSlug: string, guestId: string): 
 }
 
 /**
+ * Commits multiple guest upserts and deletions atomically in chunked WriteBatches
+ * (max 400 ops/batch) for fast, reliable bulk CSV/Excel imports and edits.
+ */
+export async function syncCloudGuestsBatch(
+  rawSlug: string,
+  upserts: GuestItem[],
+  removedIds: string[]
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  if (upserts.length === 0 && removedIds.length === 0) return;
+
+  const slug = sanitizeCloudSlug(rawSlug);
+  const path = `invitations/${slug}/guests`;
+
+  type BatchOp =
+    | { kind: 'upsert'; id: string; guest: GuestItem }
+    | { kind: 'delete'; id: string };
+
+  const ops: BatchOp[] = [];
+  for (const id of removedIds) {
+    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (safeId) ops.push({ kind: 'delete', id: safeId });
+  }
+  for (const guest of upserts) {
+    const safeId = guest.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `gst-${Date.now()}`;
+    ops.push({ kind: 'upsert', id: safeId, guest });
+  }
+
+  try {
+    for (let i = 0; i < ops.length; i += FIRESTORE_BATCH_CHUNK_SIZE) {
+      const chunk = ops.slice(i, i + FIRESTORE_BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const guestRef = doc(db, 'invitations', slug, 'guests', op.id);
+        if (op.kind === 'delete') {
+          batch.delete(guestRef);
+        } else {
+          batch.set(guestRef, buildGuestFirestorePayload(slug, op.guest));
+        }
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
  * Persists a promotional voucher lead to `/voucherLeads/{leadId}` (write-once PII dropbox).
  */
 export async function submitCloudVoucherLead(input: {
@@ -713,6 +984,12 @@ export async function submitCloudVoucherLead(input: {
 }): Promise<string | null> {
   const sanitized = sanitizeVoucherLeadForCloud(input);
   if (!sanitized) return null;
+
+  const cooldownKey = `voucher:${sanitized.code}`;
+  const cooldown = checkPublicSubmissionCooldown(cooldownKey, VOUCHER_COOLDOWN_MS);
+  if (!cooldown.allowed) {
+    return null;
+  }
 
   const leadId = `lead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const path = `voucherLeads/${leadId}`;
@@ -726,6 +1003,7 @@ export async function submitCloudVoucherLead(input: {
       sourceSlug: sanitized.sourceSlug,
       createdAt: serverTimestamp(),
     });
+    recordPublicSubmission(cooldownKey);
     return leadId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);

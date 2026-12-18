@@ -39,6 +39,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   Sliders,
   SlidersHorizontal,
   Sparkles,
@@ -131,6 +132,9 @@ interface StudioEditorProps {
   cloudAuthReady: boolean;
   isCloudSignedIn: boolean;
   cloudSyncing: boolean;
+  isAdmin?: boolean;
+  pendingAccessCount?: number;
+  onOpenAdminAccess?: () => void;
   onGoogleSignIn: () => Promise<UserSession | null | void>;
   onGoogleSignOut: () => Promise<void>;
   onSyncCloudNow: (publish: boolean) => Promise<void>;
@@ -165,6 +169,9 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   cloudAuthReady,
   isCloudSignedIn,
   cloudSyncing,
+  isAdmin = false,
+  pendingAccessCount = 0,
+  onOpenAdminAccess,
   onGoogleSignIn,
   onGoogleSignOut,
   onSyncCloudNow,
@@ -2415,7 +2422,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#FAFAFA] text-neutral-900">
       {/* Sticky Top Bar (56px, 360px overflow-safe with >=44px tap targets) */}
-      <header className="z-30 flex h-[56px] shrink-0 items-center justify-between gap-1.5 border-b border-neutral-200 bg-white px-2 sm:gap-2 sm:px-5">
+      <header className="z-30 flex h-[56px] shrink-0 items-center justify-between gap-2 border-b border-neutral-200 bg-white px-2.5 sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
@@ -2443,7 +2450,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {!isCloudSignedIn ? (
             <button
               type="button"
@@ -2452,7 +2459,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               onClick={() => void onGoogleSignIn()}
               aria-label="Masuk dengan akun Google"
               title="Masuk dengan akun Google untuk Cloud & RSVP online"
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-800 hover:border-emerald-700 hover:text-emerald-900 disabled:opacity-50 whitespace-nowrap sm:h-11 lg:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-800 hover:border-emerald-700 hover:text-emerald-900 disabled:opacity-50 whitespace-nowrap sm:w-auto sm:px-3 lg:hidden"
             >
               <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <path
@@ -2477,10 +2484,28 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           ) : (
             <span
               title={session?.email || 'Cloud Aktif'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-900 sm:h-11 sm:w-auto sm:px-2.5 lg:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-900 sm:w-auto sm:px-2.5 lg:hidden"
             >
-              <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+              <Cloud className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
             </span>
+          )}
+          {isAdmin && onOpenAdminAccess && (
+            <button
+              type="button"
+              data-testid="studio-admin-access-btn"
+              onClick={onOpenAdminAccess}
+              aria-label="Kelola akses pengguna website"
+              title="Kelola Akses Website"
+              className="relative inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-xl border border-[#DEC087] bg-[#FAF4E8] text-xs font-semibold text-[#0C261F] hover:bg-[#F2E6CC] whitespace-nowrap sm:w-auto sm:px-3"
+            >
+              <ShieldCheck className="h-4 w-4 text-[#9F7B38] shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Akses</span>
+              {pendingAccessCount > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white">
+                  {pendingAccessCount}
+                </span>
+              )}
+            </button>
           )}
           <button
             type="button"
@@ -2488,9 +2513,9 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             onClick={() => setProjectsOpen(true)}
             aria-label="Kelola semua proyek undangan"
             title="Kelola Semua Undangan (Multi-Proyek)"
-            className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap sm:h-11 sm:w-auto sm:px-2.5"
+            className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap sm:w-auto sm:px-3"
           >
-            <FolderKanban className="h-3.5 w-3.5 text-emerald-800 shrink-0" aria-hidden="true" />
+            <FolderKanban className="h-4 w-4 text-emerald-800 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Proyek ({projects.length})</span>
           </button>
           <PWAInstallButton compact />
@@ -2500,7 +2525,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             onClick={handleUndo}
             aria-label="Urungkan perubahan terakhir"
             title="Urungkan (Undo)"
-            className="flex h-10 w-9 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-35 sm:h-11 sm:w-11"
+            className="hidden h-11 w-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-35 sm:flex"
           >
             <Undo2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -2517,7 +2542,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           <button
             type="button"
             onClick={handleOpenGuestPreviewClick}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-900 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap sm:h-11 sm:px-3.5"
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-900 px-3 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap sm:px-3.5"
           >
             <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Pratinjau</span>
@@ -2656,13 +2681,37 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               activeTab === 'konten' ? 'block' : 'hidden lg:flex'
             }`}
           >
-            {/* Mobile Quick Bar to open Section Manager */}
+            {/* Mobile Quick Bar: Ergonomic Undo/Redo + Section Manager */}
             <div className="mx-auto mb-3 flex w-full max-w-[375px] items-center justify-between gap-2 lg:hidden">
-              <span className="truncate text-xs text-[#555A53]">Ketuk tombol Ubah pada blok</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={history.past.length === 0}
+                  onClick={handleUndo}
+                  aria-label="Urungkan perubahan terakhir"
+                  title="Urungkan (Undo)"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DFD8C8] bg-[#FFFEFB] text-[#111915] shadow-xs transition-colors hover:bg-neutral-50 disabled:opacity-35 sm:hidden"
+                >
+                  <Undo2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={history.future.length === 0}
+                  onClick={handleRedo}
+                  aria-label="Ulangi perubahan"
+                  title="Ulangi (Redo)"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DFD8C8] bg-[#FFFEFB] text-[#111915] shadow-xs transition-colors hover:bg-neutral-50 disabled:opacity-35 sm:hidden"
+                >
+                  <Redo2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <span className="ml-1 hidden truncate text-xs text-[#555A53] sm:inline">
+                  Ketuk tombol Ubah pada blok
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileSheetMode('sections')}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#DFD8C8] bg-[#FFFEFB] px-3 text-xs font-semibold text-[#111915] shadow-xs whitespace-nowrap"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#DFD8C8] bg-[#FFFEFB] px-3.5 text-xs font-semibold text-[#111915] shadow-xs whitespace-nowrap"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-[#0C261F]" aria-hidden="true" />
                 <span>Urutan Bagian</span>
@@ -2670,8 +2719,8 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             </div>
 
             {/* Live 375px Luxury Matte-Obsidian Phone Frame */}
-            <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[36px] border-[1.5px] border-white/15 bg-[#121413] p-2.5 shadow-[0_28px_60px_-20px_rgba(12,38,31,0.38)]">
-              <div className="mb-1.5 flex items-center justify-between rounded-t-[26px] bg-[#1C1F1D] px-4 py-1.5 text-[11px] text-[#C8CBC7]">
+            <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[30px] border-[1.5px] border-white/15 bg-[#121413] p-2 shadow-[0_24px_52px_-20px_rgba(12,38,31,0.36)] sm:rounded-[36px] sm:p-2.5">
+              <div className="mb-1.5 flex items-center justify-between rounded-t-[22px] bg-[#1C1F1D] px-3.5 py-1.5 text-[11px] text-[#C8CBC7] sm:rounded-t-[26px] sm:px-4">
                 <span className="truncate font-mono">
                   {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}/u/{project.slug}
                 </span>
@@ -2681,7 +2730,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               <div
                 ref={liveCanvasScrollRef}
                 data-testid="studio-live-canvas"
-                className="phone-screen-scroll max-h-[calc(100dvh-205px)] overflow-y-auto overflow-x-hidden rounded-[24px] bg-[#0B0F0E] lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
+                className="phone-screen-scroll max-h-[calc(100dvh-210px)] overflow-y-auto overflow-x-hidden rounded-[22px] bg-[#0B0F0E] sm:rounded-[24px] lg:h-[680px] lg:max-h-[calc(100dvh-145px)]"
               >
                 <InvitationRenderer
                   data={currentDraft}
@@ -2706,7 +2755,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
       {/* Mobile Bottom Navigation Dock (>=64px + safe area) */}
       <nav
         aria-label="Navigasi bawah studio"
-        className="fixed inset-x-0 bottom-0 z-30 grid min-h-[64px] grid-cols-4 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid min-h-[64px] grid-cols-4 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-16px_rgba(12,38,31,0.18)] backdrop-blur-md lg:hidden"
       >
         {[
           { id: 'konten' as const, label: 'Konten', icon: Layers },
@@ -2720,15 +2769,22 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             <button
               key={tab.id}
               type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => {
                 setActiveTab(tab.id);
                 setMobileSheetMode('none');
               }}
-              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold transition-colors ${
-                active ? 'text-emerald-900' : 'text-neutral-500'
+              className={`relative flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold transition-colors ${
+                active ? 'text-emerald-950' : 'text-neutral-500 hover:text-neutral-800'
               }`}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 h-[2.5px] w-9 rounded-b-full bg-emerald-900"
+                />
+              )}
+              <Icon className={`h-5 w-5 ${active ? 'text-emerald-900' : ''}`} aria-hidden="true" />
               <span className="whitespace-nowrap">{tab.label}</span>
             </button>
           );

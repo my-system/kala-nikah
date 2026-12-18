@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type {
@@ -39,7 +39,6 @@ import { slugifyCouple } from './utils/validators';
 import { formatRupiah } from './utils/colorMatcher';
 import {
   buildUserSessionFromFirebaseUser,
-  deleteCloudGuestRecord,
   deleteCloudInvitation,
   fetchPublicInvitationBySlug,
   listOwnedCloudInvitations,
@@ -52,15 +51,29 @@ import {
   subscribeCloudGuests,
   subscribeCloudWishes,
   subscribeFirebaseAuth,
-  syncCloudGuestRecord,
+  syncCloudGuestsBatch,
   syncInvitationToCloud,
   toggleCloudWishHidden,
 } from './utils/cloudSync';
 import {
+  findChangedGuests,
   mergeCloudProjectsWithLocal,
   normalizeCustomSlug,
   shouldTriggerDebouncedCloudSync,
 } from './utils/syncPolicy';
+import {
+  DEFAULT_ACCESS_CONFIG,
+  isAdminEmail,
+  resolveAccessDecision,
+  type AccessControlConfig,
+  type AccessRequestRecord,
+} from './utils/accessControl';
+import {
+  submitAccessRequest,
+  subscribeAccessConfig,
+  subscribeAdminAccessRequests,
+  subscribeUserAccessState,
+} from './utils/accessSync';
 import { ASSET_IMAGES, THEME_MANIFESTS } from './data/themes';
 import { createDefaultInvitationData } from './data/defaultInvitation';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -79,6 +92,12 @@ const GuestPreviewPage = lazy(() =>
 );
 const VoucherLeadModal = lazy(() =>
   import('./components/VoucherLeadModal').then((m) => ({ default: m.VoucherLeadModal }))
+);
+const AccessGateScreen = lazy(() =>
+  import('./components/AccessGateScreen').then((m) => ({ default: m.AccessGateScreen }))
+);
+const AdminAccessModal = lazy(() =>
+  import('./components/AdminAccessModal').then((m) => ({ default: m.AdminAccessModal }))
 );
 
 interface ToastState {
@@ -154,6 +173,14 @@ export default function App() {
   const [cloudAuthReady, setCloudAuthReady] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
 
+  const [accessConfig, setAccessConfig] = useState<AccessControlConfig>(DEFAULT_ACCESS_CONFIG);
+  const [userAccessRequest, setUserAccessRequest] = useState<AccessRequestRecord | null>(null);
+  const [hasEmailInvite, setHasEmailInvite] = useState(false);
+  const [userAccessReady, setUserAccessReady] = useState(false);
+  const [pendingAccessCount, setPendingAccessCount] = useState(0);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [gateAuthBusy, setGateAuthBusy] = useState(false);
+
   const [onboardingTheme, setOnboardingTheme] = useState<ThemeId>(project.draftJson.themeId);
   const [onboardingTier, setOnboardingTier] = useState<TierId>(project.tier);
   const [voucherModalTheme, setVoucherModalTheme] = useState<ThemeId | null>(null);
@@ -171,6 +198,26 @@ export default function App() {
 
   const isCloudSignedIn = Boolean(firebaseUser && firebaseUser.emailVerified);
   const isViewingCloudPublicInvite = Boolean(publicInviteSlug && publicCloudProject);
+
+  const accessDecision = useMemo(
+    () =>
+      resolveAccessDecision({
+        isSignedIn: isCloudSignedIn,
+        email: firebaseUser?.email,
+        emailVerified: firebaseUser?.emailVerified,
+        request: userAccessRequest,
+        hasEmailInvite,
+        config: accessConfig,
+      }),
+    [
+      isCloudSignedIn,
+      firebaseUser?.email,
+      firebaseUser?.emailVerified,
+      userAccessRequest,
+      hasEmailInvite,
+      accessConfig,
+    ]
+  );
 
   const notify = useCallback((message: string, variant: 'success' | 'warning' = 'success') => {
     setToast({ id: Date.now(), message, variant });
@@ -241,6 +288,55 @@ export default function App() {
       unsub();
     };
   }, []);
+
+  // Subscribe to global Studio access gate configuration
+  useEffect(() => {
+    const unsub = subscribeAccessConfig((cfg) => {
+      setAccessConfig(cfg);
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to signed-in user's personal access approval state & email allowlist
+  useEffect(() => {
+    if (!cloudAuthReady) return;
+    if (!firebaseUser || !firebaseUser.emailVerified) {
+      setUserAccessRequest(null);
+      setHasEmailInvite(false);
+      setUserAccessReady(true);
+      return;
+    }
+    if (isAdminEmail(firebaseUser.email, firebaseUser.emailVerified)) {
+      setUserAccessRequest(null);
+      setHasEmailInvite(false);
+      setUserAccessReady(true);
+      return;
+    }
+
+    setUserAccessReady(false);
+    const unsub = subscribeUserAccessState(firebaseUser, (snap) => {
+      setUserAccessRequest(snap.request);
+      setHasEmailInvite(snap.hasEmailInvite);
+      if (snap.ready) {
+        setUserAccessReady(true);
+      }
+    });
+    return () => unsub();
+  }, [cloudAuthReady, firebaseUser?.uid, firebaseUser?.email, firebaseUser?.emailVerified]);
+
+  // Live pending access request count badge strictly for verified owner admin
+  useEffect(() => {
+    if (!accessDecision.isAdmin) {
+      setPendingAccessCount(0);
+      setAdminModalOpen(false);
+      return;
+    }
+    const unsub = subscribeAdminAccessRequests((items) => {
+      const pending = items.filter((item) => item.status === 'pending').length;
+      setPendingAccessCount(pending);
+    });
+    return () => unsub();
+  }, [accessDecision.isAdmin]);
 
   // Load public cloud invitation when `/u/:slug` or `?invite=:slug` is present
   useEffect(() => {
@@ -347,7 +443,7 @@ export default function App() {
 
   // Debounced background Cloud auto-sync for already cloud-linked invitations (quota-safe)
   useEffect(() => {
-    if (!cloudAuthReady || !isCloudSignedIn || !project.cloudSyncedAt) {
+    if (!cloudAuthReady || !isCloudSignedIn || !accessDecision.allowed || !project.cloudSyncedAt) {
       return;
     }
 
@@ -411,7 +507,15 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [cloudAuthReady, isCloudSignedIn, project.cloudSyncedAt, project.draftJson, project.id, project.slug]);
+  }, [
+    accessDecision.allowed,
+    cloudAuthReady,
+    isCloudSignedIn,
+    project.cloudSyncedAt,
+    project.draftJson,
+    project.id,
+    project.slug,
+  ]);
 
   // Sync URL navigation safely while preserving `/u/:slug` clean public URLs
   useEffect(() => {
@@ -527,7 +631,10 @@ export default function App() {
     cloudSyncingRef.current = true;
     try {
       const wasFirstCloudSync = !targetProject.cloudSyncedAt;
-      const { slug, syncedAt, warnings } = await syncInvitationToCloud(targetProject, publish);
+      const { slug, syncedAt, warnings, savedToPrivateDraft } = await syncInvitationToCloud(
+        targetProject,
+        publish
+      );
       const updatedProject: InvitationProject = {
         ...targetProject,
         slug,
@@ -541,9 +648,7 @@ export default function App() {
       persistProjectAndList(updatedProject);
 
       if (wasFirstCloudSync && guestsRef.current.length > 0) {
-        for (const item of guestsRef.current) {
-          void syncCloudGuestRecord(slug, item).catch(() => {});
-        }
+        void syncCloudGuestsBatch(slug, guestsRef.current, []).catch(() => {});
       }
 
       if (warnings.length > 0) {
@@ -552,6 +657,8 @@ export default function App() {
         notify(
           publish
             ? `Undangan berhasil tayang online di Cloud (/u/${slug})!`
+            : savedToPrivateDraft
+            ? 'Draf privat tersimpan ke Cloud tanpa mengubah undangan yang sedang tayang.'
             : 'Draf undangan berhasil disinkronkan ke Cloud Firestore.'
         );
       }
@@ -770,25 +877,9 @@ export default function App() {
     checkStorage(saveGuests(next, undefined, projectIdRef.current));
 
     if (isCloudSignedIn && project.cloudSyncedAt) {
-      const nextIds = new Set(next.map((g) => g.id));
-      for (const oldGuest of prevGuests) {
-        if (!nextIds.has(oldGuest.id)) {
-          void deleteCloudGuestRecord(project.slug, oldGuest.id).catch(() => {});
-        }
-      }
-      const prevMap = new Map(prevGuests.map((g) => [g.id, g]));
-      for (const item of next) {
-        const prevItem = prevMap.get(item.id);
-        if (
-          !prevItem ||
-          prevItem.checkedInAt !== item.checkedInAt ||
-          prevItem.sent !== item.sent ||
-          prevItem.name !== item.name ||
-          prevItem.tableLabel !== item.tableLabel ||
-          prevItem.isVip !== item.isVip
-        ) {
-          void syncCloudGuestRecord(project.slug, item).catch(() => {});
-        }
+      const { upserts, removedIds } = findChangedGuests(prevGuests, next);
+      if (upserts.length > 0 || removedIds.length > 0) {
+        void syncCloudGuestsBatch(project.slug, upserts, removedIds).catch(() => {});
       }
     }
   };
@@ -808,7 +899,12 @@ export default function App() {
       if (!isHidden) {
         setPublicCloudWishes((prev) => [newWish, ...(prev ?? [])]);
       }
-      void submitCloudWish(publicInviteSlug, { ...wishInput, hidden: isHidden }).catch(() => {
+      void submitCloudWish(publicInviteSlug, { ...wishInput, hidden: isHidden }).catch((err) => {
+        if (err instanceof Error && err.message.startsWith('Mohon tunggu')) {
+          setPublicCloudWishes((prev) => (prev ? prev.filter((w) => w.id !== newWish.id) : prev));
+          notify(err.message, 'warning');
+          return;
+        }
         notify('Ucapan tersimpan sementara; gagal mengirim ke server.', 'warning');
       });
       return;
@@ -821,7 +917,11 @@ export default function App() {
     });
 
     if (project.cloudSyncedAt && project.status === 'published') {
-      void submitCloudWish(project.slug, { ...wishInput, hidden: isHidden }).catch(() => {});
+      void submitCloudWish(project.slug, { ...wishInput, hidden: isHidden }).catch((err) => {
+        if (err instanceof Error && err.message.startsWith('Mohon tunggu')) {
+          notify(err.message, 'warning');
+        }
+      });
     }
   };
 
@@ -865,7 +965,11 @@ export default function App() {
       ? project.slug
       : '';
     if (targetSlug) {
-      void submitCloudGiftConfirmation(targetSlug, input).catch(() => {});
+      void submitCloudGiftConfirmation(targetSlug, input).catch((err) => {
+        if (err instanceof Error && err.message.startsWith('Mohon tunggu')) {
+          notify(err.message, 'warning');
+        }
+      });
     }
   };
 
@@ -974,6 +1078,60 @@ export default function App() {
       }
     }
 
+    if (route === 'onboarding' || route === 'editor') {
+      const waitingForAccessCheck =
+        !cloudAuthReady || (isCloudSignedIn && !accessDecision.isAdmin && !userAccessReady);
+      if (waitingForAccessCheck) {
+        return <RouteLoader label="Memeriksa akses Studio KalaNikah..." />;
+      }
+      if (!accessDecision.allowed) {
+        return (
+          <AccessGateScreen
+            decision={accessDecision}
+            config={accessConfig}
+            request={userAccessRequest}
+            user={
+              firebaseUser
+                ? {
+                    email: firebaseUser.email,
+                    displayName: firebaseUser.displayName,
+                    photoURL: firebaseUser.photoURL,
+                  }
+                : null
+            }
+            authBusy={gateAuthBusy}
+            onGoogleSignIn={async () => {
+              setGateAuthBusy(true);
+              try {
+                await handleGoogleSignIn();
+              } finally {
+                setGateAuthBusy(false);
+              }
+            }}
+            onSignOut={async () => {
+              setGateAuthBusy(true);
+              try {
+                await handleGoogleSignOut();
+              } finally {
+                setGateAuthBusy(false);
+              }
+            }}
+            onSubmitRequest={async (form) => {
+              await submitAccessRequest(form);
+              notify('Permintaan akses berhasil dikirim ke pemilik KalaNikah.');
+            }}
+            onBackToLanding={() => {
+              setPublicInviteSlug('');
+              setRoute('landing');
+            }}
+            onOpenGuestDemo={() => {
+              handleOpenGuestDemoFromLanding(project.draftJson.themeId);
+            }}
+          />
+        );
+      }
+    }
+
     if (route === 'onboarding') {
       return (
         <OnboardingWizard
@@ -1007,6 +1165,9 @@ export default function App() {
           cloudAuthReady={cloudAuthReady}
           isCloudSignedIn={isCloudSignedIn}
           cloudSyncing={cloudSyncing}
+          isAdmin={accessDecision.isAdmin}
+          pendingAccessCount={pendingAccessCount}
+          onOpenAdminAccess={() => setAdminModalOpen(true)}
           onGoogleSignIn={handleGoogleSignIn}
           onGoogleSignOut={handleGoogleSignOut}
           onSyncCloudNow={(publish) => handleSyncCloudNow(publish)}
@@ -1049,9 +1210,10 @@ export default function App() {
           onChangeDomainMode={handleDomainModeChange}
           onAddWish={handleAddWish}
           onSubmitGiftConfirmation={handleAddGiftConfirmation}
+          backLabel={accessDecision.allowed ? 'Studio' : 'Beranda'}
           onBackToStudio={() => {
             setPublicInviteSlug('');
-            setRoute('editor');
+            setRoute(accessDecision.allowed ? 'editor' : 'landing');
           }}
           onOpenVoucherModal={(themeId) => setVoucherModalTheme(themeId)}
         />
@@ -1064,6 +1226,9 @@ export default function App() {
         session={session}
         isCloudSignedIn={isCloudSignedIn}
         cloudAuthReady={cloudAuthReady}
+        isAdmin={accessDecision.isAdmin}
+        pendingAccessCount={pendingAccessCount}
+        onOpenAdminAccess={() => setAdminModalOpen(true)}
         onGoogleSignIn={handleGoogleSignIn}
         onGoogleSignOut={handleGoogleSignOut}
         onStartOnboarding={handleStartOnboarding}
@@ -1082,6 +1247,19 @@ export default function App() {
 
       {/* Global PWA Offline Status Banner */}
       <OfflineIndicator />
+
+      {/* Owner-Only Website Access Control Modal */}
+      {accessDecision.isAdmin && adminModalOpen && (
+        <Suspense fallback={null}>
+          <AdminAccessModal
+            isOpen={adminModalOpen}
+            adminEmail={firebaseUser?.email || ''}
+            config={accessConfig}
+            onClose={() => setAdminModalOpen(false)}
+            onNotify={(msg) => notify(msg)}
+          />
+        </Suspense>
+      )}
 
       {/* Viral Lead-Capture Voucher Modal */}
       {voucherModalTheme && (

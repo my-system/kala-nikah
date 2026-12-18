@@ -24,6 +24,7 @@ interface GuestPreviewPageProps {
   onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }) => void;
   onSubmitGiftConfirmation: (confirmation: Omit<GiftConfirmation, 'id' | 'createdAt'>) => void;
   onBackToStudio: () => void;
+  backLabel?: string;
   onOpenVoucherModal: (themeId: ThemeId) => void;
 }
 
@@ -38,6 +39,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
   onAddWish,
   onSubmitGiftConfirmation,
   onBackToStudio,
+  backLabel = 'Studio',
   onOpenVoucherModal,
 }) => {
   const [guestNameInput, setGuestNameInput] = useState(
@@ -170,18 +172,19 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
     <div className="min-h-[100svh] w-full overflow-x-clip bg-neutral-200/70">
       {/* Slim Single-Row Floating Top Studio Simulator Bar */}
       <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-4">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 px-3 sm:px-4">
           <button
             type="button"
             onClick={onBackToStudio}
-            aria-label="Kembali ke Studio Editor"
-            className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap"
+            aria-label={backLabel === 'Beranda' ? 'Kembali ke Beranda' : 'Kembali ke Studio Editor'}
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 whitespace-nowrap"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Studio</span>
+            <span>{backLabel}</span>
           </button>
 
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-neutral-200 bg-[#FAFAFA] px-2 sm:max-w-[210px]">
+          {/* Desktop/Tablet Inline Guest Name Input */}
+          <div className="hidden min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-2.5 sm:flex sm:max-w-[230px]">
             <UserRound className="h-3.5 w-3.5 shrink-0 text-emerald-800" aria-hidden="true" />
             <label htmlFor="demo-guest-to" className="sr-only">
               Uji nama tamu parameter ?to=
@@ -192,7 +195,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
               value={guestNameInput}
               onChange={(e) => setGuestNameInput(e.target.value)}
               placeholder="?to=Nama Tamu"
-              className="h-9 w-full min-w-0 bg-transparent text-xs text-neutral-900 focus:outline-none"
+              className="h-10 w-full min-w-0 bg-transparent text-xs text-neutral-900 focus:outline-none"
             />
           </div>
 
@@ -203,7 +206,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
               onClick={() => setGuestLanguage((prev) => (prev === 'id' ? 'en' : 'id'))}
               title="Ganti bahasa undangan (ID / EN)"
               aria-label={`Bahasa undangan: ${guestLanguage.toUpperCase()}`}
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 text-[11px] font-bold text-emerald-950 hover:bg-neutral-50"
+              className="inline-flex h-11 shrink-0 items-center gap-1 rounded-xl border border-neutral-200 bg-white px-2.5 text-[11px] font-bold text-emerald-950 hover:bg-neutral-50 whitespace-nowrap"
             >
               <Languages className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
               <span>{guestLanguage.toUpperCase()}</span>
@@ -219,7 +222,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
               }}
               title="Putar ulang animasi pembuka"
               aria-label="Putar ulang animasi pembuka"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -227,14 +230,14 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
             <div
               role="group"
               aria-label="Pilih mode domain pratinjau"
-              className="flex shrink-0 items-center rounded-lg bg-neutral-100 p-0.5"
+              className="flex shrink-0 items-center rounded-xl bg-neutral-100 p-1"
             >
               <button
                 type="button"
                 aria-pressed={domainMode === 'trial'}
                 title="Mode Trial (preview.kalanikah.id)"
                 onClick={() => onChangeDomainMode('trial')}
-                className={`h-9 rounded-md px-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                className={`h-9 rounded-lg px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   domainMode === 'trial'
                     ? 'bg-white text-emerald-950 shadow-xs'
                     : 'text-neutral-600 hover:text-neutral-900'
@@ -248,7 +251,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
                 aria-pressed={domainMode === 'paid'}
                 title="Mode Publik Berbayar (kalanikah.id)"
                 onClick={() => onChangeDomainMode('paid')}
-                className={`h-9 rounded-md px-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                className={`h-9 rounded-lg px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   domainMode === 'paid'
                     ? 'bg-white text-emerald-950 shadow-xs'
                     : 'text-neutral-600 hover:text-neutral-900'
@@ -264,6 +267,23 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
 
       {/* Mobile-Proportioned Guest Invitation Container */}
       <main className="mx-auto min-h-[calc(100svh-56px)] w-full max-w-[430px] shadow-xl">
+        {/* Non-Sticky Mobile Guest Name Simulator Bar (Full Width, Unclipped) */}
+        <div className="border-b border-neutral-200 bg-white px-3 py-2.5 sm:hidden">
+          <div className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3">
+            <UserRound className="h-4 w-4 shrink-0 text-emerald-800" aria-hidden="true" />
+            <label htmlFor="demo-guest-to-mobile" className="shrink-0 text-[11px] font-medium text-neutral-500">
+              Tamu:
+            </label>
+            <input
+              id="demo-guest-to-mobile"
+              type="text"
+              value={guestNameInput}
+              onChange={(e) => setGuestNameInput(e.target.value)}
+              placeholder="Ketik nama tamu (?to=)"
+              className="h-10 w-full min-w-0 bg-transparent text-xs font-medium text-neutral-900 focus:outline-none"
+            />
+          </div>
+        </div>
         {isShowingUnpublishedDraft && (
           <div className="border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] text-amber-900">
             Pratinjau Draf · Terbitkan di Studio agar tayang ke tamu
