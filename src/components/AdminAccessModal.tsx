@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Clock3,
+  Crown,
   Lock,
   MailPlus,
   MessageCircle,
@@ -13,6 +14,7 @@ import {
   UserX,
   X,
 } from 'lucide-react';
+import type { TierId } from '../types/invitation';
 import {
   ACCESS_LIMITS,
   formatAccessStatusLabel,
@@ -23,13 +25,16 @@ import {
   type AccessRequestStatus,
 } from '../utils/accessControl';
 import {
+  adminUpdateInvitationTier,
   deleteAccessRequest,
   grantEmailPreAccess,
   reviewAccessRequest,
   revokeEmailPreAccess,
   subscribeAdminAccessRequests,
   subscribeAdminEmailInvites,
+  subscribeAdminInvitations,
   updateAccessConfig,
+  type AdminInvitationSummary,
 } from '../utils/accessSync';
 
 interface AdminAccessModalProps {
@@ -38,9 +43,10 @@ interface AdminAccessModalProps {
   config: AccessControlConfig;
   onClose: () => void;
   onNotify: (message: string) => void;
+  onInvitationTierUpdated?: (slug: string, tier: TierId) => void;
 }
 
-type AdminTab = 'requests' | 'invites' | 'settings';
+type AdminTab = 'requests' | 'invites' | 'packages' | 'settings';
 type RequestFilter = 'pending' | 'approved' | 'blocked' | 'all';
 
 function formatShortDate(iso?: string | null): string {
@@ -68,11 +74,14 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
   config,
   onClose,
   onNotify,
+  onInvitationTierUpdated,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('requests');
   const [filter, setFilter] = useState<RequestFilter>('pending');
   const [requests, setRequests] = useState<AccessRequestRecord[]>([]);
   const [invites, setInvites] = useState<AccessInviteRecord[]>([]);
+  const [cloudInvitations, setCloudInvitations] = useState<AdminInvitationSummary[]>([]);
+  const [tierDrafts, setTierDrafts] = useState<Record<string, TierId>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -108,9 +117,14 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
       (items) => setInvites(items),
       (msg) => setLoadError(msg)
     );
+    const unsubCloudInvitations = subscribeAdminInvitations(
+      (items) => setCloudInvitations(items),
+      (msg) => setLoadError(msg)
+    );
     return () => {
       unsubReq();
       unsubInv();
+      unsubCloudInvitations();
     };
   }, [isOpen]);
 
@@ -132,6 +146,14 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
     if (filter === 'approved') return requests.filter((r) => r.status === 'approved');
     return requests.filter((r) => r.status === 'rejected' || r.status === 'revoked');
   }, [requests, filter]);
+
+  const emailByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of requests) {
+      map.set(r.uid, r.email);
+    }
+    return map;
+  }, [requests]);
 
   if (!isOpen) return null;
 
@@ -248,6 +270,21 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
     }
   };
 
+  const handleSaveInvitationTier = async (inv: AdminInvitationSummary) => {
+    const nextTier = tierDrafts[inv.slug] ?? inv.tier;
+    if (nextTier === inv.tier) return;
+    setBusyId(`tier:${inv.slug}`);
+    try {
+      await adminUpdateInvitationTier(inv.slug, nextTier);
+      onInvitationTierUpdated?.(inv.slug, nextTier);
+      onNotify(`Paket undangan /${inv.slug} diperbarui menjadi ${nextTier.toUpperCase()}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal memperbarui paket undangan.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -352,6 +389,19 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
           >
             <MailPlus className="w-3.5 h-3.5" />
             <span>Akses Email ({invites.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('packages')}
+            className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'packages'
+                ? 'border-[#0C261F] text-[#0C261F]'
+                : 'border-transparent text-[#0F1E1A]/55 hover:text-[#0C261F]'
+            }`}
+          >
+            <Crown className="w-3.5 h-3.5" />
+            <span>Paket Undangan ({cloudInvitations.length})</span>
           </button>
 
           <button
@@ -674,7 +724,98 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: GATE SETTINGS */}
+          {/* TAB 3: CLOUD INVITATION PACKAGES / TIER MANAGEMENT */}
+          {activeTab === 'packages' && (
+            <div className="space-y-3">
+              <div className="bg-white rounded-2xl border border-[#0C261F]/12 p-4">
+                <h3 className="text-sm font-semibold text-[#0C261F]">
+                  Aktivasi &amp; Upgrade Paket Undangan Klien
+                </h3>
+                <p className="text-xs text-[#0F1E1A]/60 mt-0.5 leading-relaxed">
+                  Setelah klien mengonfirmasi pembayaran, ubah paket undangannya di sini. Perubahan langsung tersimpan di Cloud Firestore dan otomatis membuka fitur paket di Studio klien secara real-time.
+                </p>
+              </div>
+
+              {cloudInvitations.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-[#0C261F]/10 p-8 text-center space-y-1.5">
+                  <p className="text-sm font-semibold text-[#0C261F]">
+                    Belum ada undangan tersinkron di Cloud
+                  </p>
+                  <p className="text-xs text-[#0F1E1A]/55">
+                    Undangan yang sudah disimpan ke Cloud oleh Anda maupun klien akan tampil di sini.
+                  </p>
+                </div>
+              ) : (
+                cloudInvitations.map((inv) => {
+                  const selectedTier = tierDrafts[inv.slug] ?? inv.tier;
+                  const dirty = selectedTier !== inv.tier;
+                  const isBusy = busyId === `tier:${inv.slug}`;
+                  const ownerLabel = emailByUid.get(inv.ownerUid) || `UID: ${inv.ownerUid.slice(0, 12)}…`;
+
+                  return (
+                    <div
+                      key={inv.slug}
+                      className="bg-white rounded-2xl border border-[#0C261F]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-[#0C261F] truncate">
+                            {inv.coupleTitle}
+                          </p>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              inv.status === 'published'
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {inv.status === 'published' ? 'Tayang' : 'Draf'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#0C261F]/8 text-[#0C261F]">
+                            {inv.tier}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#0F1E1A]/60 truncate">
+                          /u/{inv.slug} · {ownerLabel} · {formatShortDate(inv.updatedAt)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          aria-label={`Pilih paket untuk ${inv.slug}`}
+                          value={selectedTier}
+                          disabled={isBusy}
+                          onChange={(e) =>
+                            setTierDrafts((prev) => ({
+                              ...prev,
+                              [inv.slug]: e.target.value as TierId,
+                            }))
+                          }
+                          className="px-3 py-2 rounded-xl border border-[#0C261F]/15 bg-[#F8F6F1] text-xs font-semibold text-[#0C261F] focus:outline-none focus:border-[#0C261F]"
+                        >
+                          <option value="trial">Trial (Gratis)</option>
+                          <option value="basic">Basic</option>
+                          <option value="premium">Premium</option>
+                          <option value="exclusive">Exclusive</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!dirty || isBusy}
+                          onClick={() => void handleSaveInvitationTier(inv)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0C261F] hover:bg-[#13382E] disabled:opacity-45 text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5 text-[#DEC087]" />
+                          <span>{isBusy ? 'Menyimpan...' : 'Simpan'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: GATE SETTINGS */}
           {activeTab === 'settings' && (
             <form
               onSubmit={(e) => void handleSaveSettings(e)}

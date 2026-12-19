@@ -85,9 +85,9 @@ const CandiBentarHalfSvg: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
   >
     <defs>
       <linearGradient id={`bali-stone-${side}`} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#2B1C16" />
-        <stop offset="55%" stopColor="#1E130F" />
-        <stop offset="100%" stopColor="#140C09" />
+        <stop offset="0%" stopColor="var(--inv-surface)" />
+        <stop offset="55%" stopColor="var(--inv-canvas)" />
+        <stop offset="100%" stopColor="color-mix(in oklch, var(--inv-canvas) 82%, var(--inv-ink) 18%)" />
       </linearGradient>
     </defs>
     {/* Terraced volcanic stone body */}
@@ -184,7 +184,7 @@ export const BaliCandiGateCover: React.FC<BaliCandiGateCoverProps> = ({
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 50% 44%, color-mix(in oklch, var(--inv-accent) 18%, transparent) 0%, rgba(20, 12, 9, 0.78) 65%, rgba(16, 10, 8, 0.94) 100%)',
+              'radial-gradient(circle at 50% 44%, color-mix(in oklch, var(--inv-accent) 16%, transparent) 0%, color-mix(in oklch, var(--inv-canvas) 76%, transparent) 65%, color-mix(in oklch, var(--inv-canvas) 94%, transparent) 100%)',
           }}
         />
       </motion.div>
@@ -198,7 +198,7 @@ export const BaliCandiGateCover: React.FC<BaliCandiGateCoverProps> = ({
         className="pointer-events-none absolute inset-0 z-10"
         style={{
           background:
-            'radial-gradient(circle at 50% 48%, rgba(232, 194, 108, 0.52) 0%, rgba(216, 168, 85, 0.16) 42%, transparent 72%)',
+            'radial-gradient(circle at 50% 48%, color-mix(in oklch, var(--inv-accent) 48%, transparent) 0%, color-mix(in oklch, var(--inv-accent) 16%, transparent) 42%, transparent 72%)',
         }}
       />
 
@@ -235,10 +235,10 @@ export const BaliCandiGateCover: React.FC<BaliCandiGateCoverProps> = ({
         transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-30 mx-auto flex w-full max-w-[330px] flex-col items-center rounded-3xl border px-6 py-8 backdrop-blur-md"
         style={{
-          backgroundColor: 'rgba(26, 16, 13, 0.78)',
-          borderColor: 'rgba(216, 168, 85, 0.45)',
-          color: '#F7EFE2',
-          boxShadow: '0 24px 64px -18px rgba(0, 0, 0, 0.7)',
+          backgroundColor: 'color-mix(in oklch, var(--inv-surface) 88%, transparent)',
+          borderColor: 'color-mix(in oklch, var(--inv-accent) 45%, var(--inv-border))',
+          color: 'var(--inv-ink)',
+          boxShadow: '0 24px 64px -22px rgba(0, 0, 0, 0.45)',
         }}
       >
         {/* Balinese Kala / Tri Hita Karana Lotus Crest */}
@@ -246,23 +246,29 @@ export const BaliCandiGateCover: React.FC<BaliCandiGateCoverProps> = ({
           <path
             d="M8 20 Q34 20 48 12 Q60 4 72 12 Q86 20 112 20"
             fill="none"
-            stroke="#DFB565"
+            stroke="var(--inv-accent)"
             strokeWidth="1.2"
           />
-          <polygon points="60,2 67,13 60,24 53,13" fill="none" stroke="#DFB565" strokeWidth="1.2" />
-          <circle cx="60" cy="13" r="2.6" fill="#DFB565" />
+          <polygon points="60,2 67,13 60,24 53,13" fill="none" stroke="var(--inv-accent)" strokeWidth="1.2" />
+          <circle cx="60" cy="13" r="2.6" fill="var(--inv-accent)" />
         </svg>
 
-        <p className="text-[10px] font-medium tracking-[0.26em] uppercase text-[#DFB565]">
+        <p
+          className="text-[10px] font-medium tracking-[0.26em] uppercase"
+          style={{ color: 'var(--inv-accent)' }}
+        >
           Om Swastyastu · Pawiwahan
         </p>
 
-        <h1 className="inv-display mt-3 text-4xl font-semibold tracking-tight text-[#FDF7EC]">
-          {data.cover.groomNickname} <span className="text-[#DFB565]">&amp;</span>{' '}
+        <h1
+          className="inv-display mt-3 text-4xl font-semibold tracking-tight"
+          style={{ color: 'var(--inv-ink)' }}
+        >
+          {data.cover.groomNickname} <span style={{ color: 'var(--inv-accent)' }}>&amp;</span>{' '}
           {data.cover.brideNickname}
         </h1>
 
-        <p className="mt-2 text-xs text-[#E8DAC5]/85">
+        <p className="mt-2 text-xs" style={{ color: 'var(--inv-ink-muted)' }}>
           {formatIndonesianDate(data.cover.eventDate)}
         </p>
 
@@ -270,22 +276,28 @@ export const BaliCandiGateCover: React.FC<BaliCandiGateCoverProps> = ({
           className="my-5 h-[1px] w-24"
           style={{
             background:
-              'linear-gradient(90deg, transparent, rgba(223, 181, 101, 0.7), transparent)',
+              'linear-gradient(90deg, transparent, color-mix(in oklch, var(--inv-accent) 65%, transparent), transparent)',
           }}
         />
 
-        <p className="text-[11px] text-[#E8DAC5]/75">Kepada Yth. Bapak/Ibu/Saudara/i</p>
-        <p className="mt-1 text-base font-semibold text-[#FFF9EF]">{guestName}</p>
-        <p className="mt-0.5 text-[11px] text-[#E8DAC5]/70">{data.cover.venueShort}</p>
+        <p className="text-[11px]" style={{ color: 'var(--inv-ink-muted)' }}>
+          Kepada Yth. Bapak/Ibu/Saudara/i
+        </p>
+        <p className="mt-1 text-base font-semibold" style={{ color: 'var(--inv-ink)' }}>
+          {guestName}
+        </p>
+        <p className="mt-0.5 text-[11px]" style={{ color: 'var(--inv-ink-muted)' }}>
+          {data.cover.venueShort}
+        </p>
 
         <button
           type="button"
           onClick={handleOpen}
-          className="mt-6 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full border px-7 text-xs font-semibold tracking-wider uppercase transition-transform active:scale-95"
+          className="mt-6 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full border px-7 text-xs font-semibold tracking-wider uppercase transition-transform active:scale-95 cursor-pointer"
           style={{
-            backgroundColor: '#D8A855',
-            borderColor: '#F3D695',
-            color: '#20130E',
+            backgroundColor: 'var(--inv-accent)',
+            borderColor: 'color-mix(in oklch, var(--inv-accent) 75%, var(--inv-ink))',
+            color: 'var(--inv-accent-contrast)',
           }}
         >
           <MailOpen className="h-4 w-4" aria-hidden="true" />

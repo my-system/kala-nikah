@@ -449,7 +449,7 @@ export const ThemeClosingStage: React.FC<ThemeClosingStageProps> = ({
   children,
 }) => {
   const concept = resolveThemeScrollConcept(theme.id);
-  const meta = getConceptDisplayMeta(concept);
+  const meta = getConceptDisplayMeta(concept, theme.id);
 
   const stageFrameClass = (() => {
     switch (concept) {

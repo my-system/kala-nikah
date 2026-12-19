@@ -18,26 +18,40 @@ export const MinangPucukRebungBorder: React.FC<{ className?: string }> = ({ clas
     aria-hidden="true"
     className={`w-full h-6 sm:h-7 pointer-events-none select-none ${className}`}
   >
-    <rect x="0" y="0" width="360" height="5" fill="#7A1A22" />
-    <line x1="0" y1="6.5" x2="360" y2="6.5" stroke="#7A1A22" strokeWidth="1" strokeOpacity="0.6" />
+    <rect x="0" y="0" width="360" height="5" fill="var(--inv-diorama-band, var(--inv-accent))" />
+    <line
+      x1="0"
+      y1="6.5"
+      x2="360"
+      y2="6.5"
+      stroke="var(--inv-accent)"
+      strokeWidth="1"
+      strokeOpacity="0.6"
+    />
     {Array.from({ length: 18 }).map((_, idx) => {
       const x = idx * 20;
       return (
         <g key={idx}>
           <polygon
             points={`${x},7 ${x + 10},27 ${x + 20},7`}
-            fill="#7A1A22"
+            fill="var(--inv-diorama-band, var(--inv-accent))"
             fillOpacity="0.92"
           />
           <polygon
             points={`${x + 3.5},8.5 ${x + 10},21.5 ${x + 16.5},8.5`}
             fill="none"
-            stroke="#F5EADA"
+            stroke="var(--inv-canvas)"
             strokeWidth="0.9"
             strokeOpacity="0.85"
           />
-          <circle cx={x + 10} cy={12.5} r="1.35" fill="#E6C785" />
-          <circle cx={x + 10} cy={28.5} r="1.15" fill="#7A1A22" fillOpacity="0.72" />
+          <circle cx={x + 10} cy={12.5} r="1.35" fill="var(--inv-gold, #E6C785)" />
+          <circle
+            cx={x + 10}
+            cy={28.5}
+            r="1.15"
+            fill="var(--inv-accent)"
+            fillOpacity="0.72"
+          />
         </g>
       );
     })}
@@ -133,18 +147,18 @@ export const MinangDioramaButterfly: React.FC<{
     >
       <path
         d="M31 31 C24 14, 7 9, 5 20 C3 29, 15 35, 29 34 Z"
-        fill="#99242E"
-        stroke="#4A141A"
+        fill="var(--inv-accent)"
+        stroke="var(--inv-ink)"
         strokeWidth="1.2"
       />
       <path
         d="M30 34 C19 36, 9 43, 13 51 C17 57, 27 51, 31 38 Z"
-        fill="#B63943"
-        stroke="#4A141A"
+        fill="color-mix(in srgb, var(--inv-accent) 82%, var(--inv-gold, #C89B46))"
+        stroke="var(--inv-ink)"
         strokeWidth="1.1"
       />
-      <circle cx="16" cy="22" r="2.3" fill="#F5EADA" fillOpacity="0.65" />
-      <circle cx="19" cy="44" r="1.6" fill="#F5EADA" fillOpacity="0.55" />
+      <circle cx="16" cy="22" r="2.3" fill="var(--inv-canvas)" fillOpacity="0.7" />
+      <circle cx="19" cy="44" r="1.6" fill="var(--inv-canvas)" fillOpacity="0.58" />
     </g>
     {/* Right wing */}
     <g
@@ -153,23 +167,23 @@ export const MinangDioramaButterfly: React.FC<{
     >
       <path
         d="M33 31 C40 14, 57 9, 59 20 C61 29, 49 35, 35 34 Z"
-        fill="#99242E"
-        stroke="#4A141A"
+        fill="var(--inv-accent)"
+        stroke="var(--inv-ink)"
         strokeWidth="1.2"
       />
       <path
         d="M34 34 C45 36, 55 43, 51 51 C47 57, 37 51, 33 38 Z"
-        fill="#B63943"
-        stroke="#4A141A"
+        fill="color-mix(in srgb, var(--inv-accent) 82%, var(--inv-gold, #C89B46))"
+        stroke="var(--inv-ink)"
         strokeWidth="1.1"
       />
-      <circle cx="48" cy="22" r="2.3" fill="#F5EADA" fillOpacity="0.65" />
-      <circle cx="45" cy="44" r="1.6" fill="#F5EADA" fillOpacity="0.55" />
+      <circle cx="48" cy="22" r="2.3" fill="var(--inv-canvas)" fillOpacity="0.7" />
+      <circle cx="45" cy="44" r="1.6" fill="var(--inv-canvas)" fillOpacity="0.58" />
     </g>
     {/* Body & Antennae */}
-    <ellipse cx="32" cy="34" rx="2.1" ry="9.5" fill="#4A141A" />
-    <path d="M31 25 C28 19, 25 16, 22 15" stroke="#4A141A" strokeWidth="1" strokeLinecap="round" />
-    <path d="M33 25 C36 19, 39 16, 42 15" stroke="#4A141A" strokeWidth="1" strokeLinecap="round" />
+    <ellipse cx="32" cy="34" rx="2.1" ry="9.5" fill="var(--inv-ink)" />
+    <path d="M31 25 C28 19, 25 16, 22 15" stroke="var(--inv-ink)" strokeWidth="1" strokeLinecap="round" />
+    <path d="M33 25 C36 19, 39 16, 42 15" stroke="var(--inv-ink)" strokeWidth="1" strokeLinecap="round" />
   </svg>
 );
 
@@ -255,7 +269,7 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
   return (
     <section
       data-diorama-phase={phase}
-      className="relative min-h-[calc(100svh-140px)] sm:min-h-[calc(100svh-56px)] w-full overflow-hidden flex flex-col justify-between bg-[#F5EADA] text-[#4A141A]"
+      className="relative min-h-[calc(100svh-140px)] sm:min-h-[calc(100svh-56px)] w-full overflow-hidden flex flex-col justify-between bg-[var(--inv-canvas)] text-[var(--inv-ink)]"
     >
       {/* LAYER 0: Unified Museum-Grade Ranah Minang Rumah Gadang & Botanical Rose Engraving (Camera Push on Open) */}
       <motion.div
@@ -277,9 +291,9 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
         <div
           className="absolute inset-0 transition-opacity duration-700"
           style={{
-            opacity: isPlaying ? 0.06 : 0.36,
+            opacity: isPlaying ? 0.14 : 0.48,
             background:
-              'radial-gradient(ellipse at 50% 42%, rgba(255,250,242,0.88) 0%, rgba(245,234,218,0.52) 62%, rgba(122,26,34,0.08) 100%)',
+              'radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--inv-surface) 88%, transparent) 0%, color-mix(in srgb, var(--inv-canvas) 68%, transparent) 62%, color-mix(in srgb, var(--inv-diorama-band, var(--inv-accent)) 28%, transparent) 100%)',
           }}
         />
       </motion.div>
@@ -389,7 +403,7 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
       {/* Architectural Inner Hairline Frame & Top Songket Pucuk Rebung Valance */}
       <div
         aria-hidden="true"
-        className="absolute inset-2.5 sm:inset-3 border border-[#7A1A22]/30 pointer-events-none z-40"
+        className="absolute inset-2.5 sm:inset-3 border border-[var(--inv-accent)]/30 pointer-events-none z-40"
       />
       <div className="relative z-40 pt-2.5 sm:pt-3 px-2.5 sm:px-3">
         <MinangPucukRebungBorder />
@@ -403,7 +417,8 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.35, delay: 0.25 }}
-          className="absolute top-11 right-5 z-50 px-3 py-1.5 rounded-sm bg-[#FFFBF4]/90 backdrop-blur-sm border border-[#7A1A22]/30 text-[11px] font-medium tracking-wider uppercase text-[#4A141A] hover:bg-[#FFFBF4] cursor-pointer shadow-sm"
+          className="absolute top-11 right-5 z-50 px-3 py-1.5 rounded-sm backdrop-blur-sm border border-[var(--inv-border)] text-[11px] font-medium tracking-wider uppercase text-[var(--inv-ink)] cursor-pointer shadow-sm"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--inv-surface) 92%, transparent)' }}
         >
           Lewati Intro
         </motion.button>
@@ -417,50 +432,52 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, ease: DIORAMA_EASE }}
-            className="w-full max-w-[300px] mx-auto px-5 py-5 rounded-xl bg-[#FFFBF4]/86 backdrop-blur-[3px] border border-[#7A1A22]/22 shadow-[0_14px_34px_-18px_rgba(74,20,26,0.34)]"
+            className="w-full max-w-[300px] mx-auto px-5 py-5 rounded-xl backdrop-blur-[3px] border border-[var(--inv-border)] shadow-[0_14px_34px_-18px_rgba(0,0,0,0.34)]"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--inv-surface) 90%, transparent)' }}
           >
             {!hideCouplePhotos && (
-              <div className="mx-auto w-36 h-28 sm:w-40 sm:h-32 rounded-lg overflow-hidden border-2 border-[#7A1A22]/25 shadow-sm mb-3 bg-[#EFE2D2]">
+              <div className="mx-auto w-36 h-28 sm:w-40 sm:h-32 rounded-lg overflow-hidden border-2 border-[var(--inv-accent)]/30 shadow-sm mb-3 bg-[var(--inv-canvas)]">
                 <img
                   src={coverPhoto}
                   alt={`Foto sampul ${groomNickname} dan ${brideNickname}`}
                   className="w-full h-full object-cover"
                   style={{ objectPosition: coverObjectPos }}
+                  referrerPolicy="no-referrer"
                 />
               </div>
             )}
 
-            <p className="text-[11px] italic tracking-[0.12em] text-[#7A1A22]/85">
+            <p className="text-[11px] italic tracking-[0.12em] text-[var(--inv-accent)]">
               {greeting}
             </p>
             <h1
-              className="mt-1 text-3xl sm:text-[34px] leading-[1.08] font-medium text-[#4A141A]"
+              className="mt-1 text-3xl sm:text-[34px] leading-[1.08] font-medium text-[var(--inv-ink)]"
               style={{ fontFamily: 'var(--inv-font-display)' }}
             >
               {groomNickname} &amp; {brideNickname}
             </h1>
-            <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-[#764442]">
+            <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-[var(--inv-ink-muted)]">
               {eventDateFormatted} · {venueShort}
             </p>
 
-            <div className="my-2.5 flex items-center justify-center gap-2 text-[#7A1A22]/45">
-              <span className="w-10 h-px bg-[#7A1A22]/35" />
-              <Sparkles className="w-3 h-3 text-[#C89B46]" />
-              <span className="w-10 h-px bg-[#7A1A22]/35" />
+            <div className="my-2.5 flex items-center justify-center gap-2 text-[var(--inv-accent)]/50">
+              <span className="w-10 h-px bg-[var(--inv-accent)]/35" />
+              <Sparkles className="w-3 h-3 text-[var(--inv-gold,#C89B46)]" />
+              <span className="w-10 h-px bg-[var(--inv-accent)]/35" />
             </div>
 
-            <p className="text-[11px] text-[#764442]">
+            <p className="text-[11px] text-[var(--inv-ink-muted)]">
               Kepada Yth. Bapak/Ibu/Saudara/i
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-[#4A141A] break-words">
+            <p className="mt-0.5 text-sm font-semibold text-[var(--inv-ink)] break-words">
               {guestName || 'Tamu Undangan'}
             </p>
-            <p className="text-[11px] text-[#764442] mt-0.5">Di Tempat</p>
+            <p className="text-[11px] text-[var(--inv-ink-muted)] mt-0.5">Di Tempat</p>
 
             <button
               type="button"
               onClick={handleOpenClick}
-              className="mt-3.5 w-full min-h-[44px] px-5 py-2.5 rounded-md bg-[#7A1A22] text-[#FFF9F2] text-xs font-semibold tracking-wide inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-8px_rgba(122,26,34,0.65)] hover:bg-[#64141B] active:scale-[0.98] transition-all cursor-pointer"
+              className="mt-3.5 w-full min-h-[44px] px-5 py-2.5 rounded-md bg-[var(--inv-accent)] text-[var(--inv-accent-contrast)] text-xs font-semibold tracking-wide inline-flex items-center justify-center gap-2 shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
             >
               <MailOpen className="w-4 h-4" />
               {ctaText || 'Buka Undangan'}
@@ -472,18 +489,19 @@ export const MinangDioramaCover: React.FC<MinangDioramaCoverProps> = ({
             initial={{ opacity: 0, y: -56, scale: 0.94 }}
             animate={{ opacity: 1, y: -96, scale: 1 }}
             transition={{ duration: 1.0, delay: 1.1, ease: DIORAMA_EASE }}
-            className="px-5 py-3 rounded-lg bg-[#FFFBF4]/76 backdrop-blur-[2px] border border-[#7A1A22]/22 shadow-sm"
+            className="px-5 py-3 rounded-lg backdrop-blur-[2px] border border-[var(--inv-border)] shadow-sm"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--inv-surface) 84%, transparent)' }}
           >
-            <p className="text-[10px] uppercase tracking-[0.26em] text-[#7A1A22] font-semibold">
+            <p className="text-[10px] uppercase tracking-[0.26em] text-[var(--inv-accent)] font-semibold">
               {greeting}
             </p>
             <p
-              className="mt-1 text-3xl sm:text-4xl text-[#4A141A] leading-tight"
+              className="mt-1 text-3xl sm:text-4xl text-[var(--inv-ink)] leading-tight"
               style={{ fontFamily: 'var(--inv-font-display)' }}
             >
               {groomNickname} &amp; {brideNickname}
             </p>
-            <p className="mt-1 text-[11px] tracking-[0.14em] uppercase text-[#764442]">
+            <p className="mt-1 text-[11px] tracking-[0.14em] uppercase text-[var(--inv-ink-muted)]">
               {eventDateFormatted}
             </p>
           </motion.div>
@@ -636,7 +654,7 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
     <div
       ref={heroRef}
       data-testid="minang-revealed-hero"
-      className="relative overflow-hidden bg-[#F7EFE1] text-[#4A141A]"
+      className="relative overflow-hidden bg-[var(--inv-canvas)] text-[var(--inv-ink)]"
     >
       {/* Top Songket Valance */}
       <div className="relative z-10 px-2.5 pt-2.5">
@@ -649,12 +667,12 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
           initial={isCalm ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.05, ease: DIORAMA_EASE }}
-          className="text-[11px] uppercase tracking-[0.26em] font-semibold text-[#7A1A22]"
+          className="text-[11px] uppercase tracking-[0.26em] font-semibold text-[var(--inv-accent)]"
         >
           {greeting}
         </motion.p>
 
-        {/* Arched Couple Portrait Flanked by Two Scroll-Drifting Maroon Butterflies */}
+        {/* Arched Couple Portrait Flanked by Two Scroll-Drifting Butterflies */}
         <div className="relative mx-auto mt-4 w-48 sm:w-52">
           <motion.div
             initial={isCalm ? false : { opacity: 0, x: -24, y: 14, rotate: -24 }}
@@ -681,18 +699,22 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
             transition={{ duration: 0.78, delay: 0.12, ease: DIORAMA_EASE }}
           >
             {!hideCouplePhotos ? (
-              <div className="aspect-[4/5] w-full rounded-t-[110px] rounded-b-xl overflow-hidden border-[3px] border-[#FFFBF4] shadow-[0_14px_30px_-14px_rgba(74,20,26,0.45)] ring-1 ring-[#7A1A22]/30 bg-[#EFE2D2]">
+              <div className="aspect-[4/5] w-full rounded-t-[110px] rounded-b-xl overflow-hidden border-[3px] border-[var(--inv-surface)] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.42)] ring-1 ring-[var(--inv-accent)]/35 bg-[var(--inv-surface)]">
                 <img
                   src={coverPhoto}
                   alt={`Foto mempelai ${groomNickname} dan ${brideNickname}`}
                   className="w-full h-full object-cover"
                   style={{ objectPosition: coverObjectPos }}
+                  referrerPolicy="no-referrer"
                 />
               </div>
             ) : (
-              <div className="py-8 px-5 rounded-t-[110px] rounded-b-xl border-2 border-[#7A1A22]/25 bg-[#FFFBF4]/88 shadow-sm">
+              <div
+                className="py-8 px-5 rounded-t-[110px] rounded-b-xl border-2 border-[var(--inv-accent)]/30 shadow-sm"
+                style={{ backgroundColor: 'color-mix(in srgb, var(--inv-surface) 90%, transparent)' }}
+              >
                 <MinangGoldCrest className="w-24 h-10 mb-2" />
-                <p className="text-[11px] uppercase tracking-[0.2em] text-[#764442]">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--inv-ink-muted)]">
                   Undangan Pernikahan
                 </p>
               </div>
@@ -705,7 +727,7 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
             initial={isCalm ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.68, delay: 0.28, ease: DIORAMA_EASE }}
-            className="text-3xl sm:text-4xl leading-tight font-medium text-[#4A141A] [text-shadow:0_1px_14px_rgba(250,243,231,0.95)]"
+            className="text-3xl sm:text-4xl leading-tight font-medium text-[var(--inv-ink)]"
             style={{ fontFamily: 'var(--inv-font-display)' }}
           >
             {groomNickname} &amp; {brideNickname}
@@ -714,7 +736,7 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
             initial={isCalm ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.38, ease: DIORAMA_EASE }}
-            className="mt-1.5 text-[11px] uppercase tracking-[0.2em] font-semibold text-[#7A1A22] [text-shadow:0_1px_10px_rgba(250,243,231,0.95)]"
+            className="mt-1.5 text-[11px] uppercase tracking-[0.2em] font-semibold text-[var(--inv-accent)]"
           >
             {eventDateFormatted}
           </motion.p>
@@ -722,7 +744,7 @@ export const MinangRevealedHero: React.FC<MinangRevealedHeroProps> = ({
             initial={isCalm ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.45, ease: DIORAMA_EASE }}
-            className="mt-1 text-xs font-medium text-[#6B3736] [text-shadow:0_1px_10px_rgba(250,243,231,0.95)]"
+            className="mt-1 text-xs font-medium text-[var(--inv-ink-muted)]"
           >
             {venueShort}
           </motion.p>
@@ -842,7 +864,7 @@ export const MinangParallaxArchWindow: React.FC<MinangParallaxArchWindowProps> =
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(64,14,19,0.78) 0%, rgba(48,12,16,0.68) 50%, rgba(64,14,19,0.82) 100%)',
+              'linear-gradient(180deg, color-mix(in srgb, var(--inv-diorama-band, #400E13) 82%, transparent) 0%, color-mix(in srgb, var(--inv-diorama-band, #300C10) 70%, transparent) 50%, color-mix(in srgb, var(--inv-diorama-band, #400E13) 85%, transparent) 100%)',
           }}
         />
       </motion.div>
@@ -974,7 +996,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
   return (
     <div
       ref={stageRef}
-      className="relative overflow-hidden bg-[#F5EADA] px-4 py-10 sm:px-5 text-[#4A141A]"
+      className="relative overflow-hidden bg-[var(--inv-canvas)] px-4 py-10 sm:px-5 text-[var(--inv-ink)]"
     >
       {/* Parallax Sepia Mountain Backdrop */}
       <motion.div
@@ -1042,7 +1064,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
           variant="rise"
           scrollContainerRef={scrollContainerRef}
         >
-          <p className="text-center text-[10px] uppercase tracking-[0.24em] font-semibold text-[#7A1A22]">
+          <p className="text-center text-[10px] uppercase tracking-[0.24em] font-semibold text-[var(--inv-accent)]">
             Love Story
           </p>
         </DioramaObjectReveal>
@@ -1053,14 +1075,14 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
           scrollContainerRef={scrollContainerRef}
         >
           <h2
-            className="mt-1 text-center text-3xl text-[#4A141A]"
+            className="mt-1 text-center text-3xl text-[var(--inv-ink)]"
             style={{ fontFamily: 'var(--inv-font-display)' }}
           >
             {sectionTitle}
           </h2>
         </DioramaObjectReveal>
 
-        {/* Drawing White Timeline Spine + Popping Hearts + Sliding Story Cards */}
+        {/* Drawing Timeline Spine + Popping Hearts + Sliding Story Cards */}
         <div className="relative mt-6 pl-8">
           <motion.span
             aria-hidden="true"
@@ -1069,7 +1091,7 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
             viewport={{ once: true, amount: 0.1, root: scrollContainerRef }}
             transition={{ duration: 1.0, ease: DIORAMA_EASE }}
             style={{ transformOrigin: 'top center' }}
-            className="pointer-events-none absolute top-2 bottom-2 left-3 w-[2px] bg-[#FFFBF4] shadow-xs"
+            className="pointer-events-none absolute top-2 bottom-2 left-3 w-[2px] bg-[var(--inv-surface)] shadow-xs"
           />
 
           <SectionStaggerContainer
@@ -1099,9 +1121,9 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
                 >
                   <span
                     aria-hidden="true"
-                    className="flex h-6 w-6 items-center justify-center rounded-full border border-[#7A1A22]/35 bg-[#FFFBF4] text-[#7A1A22] shadow-sm"
+                    className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--inv-accent)]/40 bg-[var(--inv-surface)] text-[var(--inv-accent)] shadow-sm"
                   >
-                    <svg viewBox="0 0 24 24" className="h-3 w-3 fill-[#7A1A22]">
+                    <svg viewBox="0 0 24 24" className="h-3 w-3 fill-current">
                       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
                     </svg>
                   </span>
@@ -1113,17 +1135,20 @@ export const MinangLoveStoryStage: React.FC<MinangLoveStoryStageProps> = ({
                   delay={0.06 + idx * 0.08}
                   scrollContainerRef={scrollContainerRef}
                 >
-                  <div className="rounded-xl border border-[#7A1A22]/20 bg-[#FFFBF4]/92 backdrop-blur-[2px] p-4 shadow-[0_10px_24px_-16px_rgba(74,20,26,0.35)]">
-                    <span className="inline-block rounded-sm bg-[#7A1A22]/10 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#7A1A22] tabular-nums">
+                  <div
+                    className="rounded-xl border border-[var(--inv-border)] backdrop-blur-[2px] p-4 shadow-[0_10px_24px_-16px_rgba(0,0,0,0.35)]"
+                    style={{ backgroundColor: 'color-mix(in srgb, var(--inv-surface) 92%, transparent)' }}
+                  >
+                    <span className="inline-block rounded-sm bg-[var(--inv-accent)]/12 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--inv-accent)] tabular-nums">
                       {ms.year}
                     </span>
                     <h3
-                      className="mt-1.5 text-xl leading-snug text-[#4A141A]"
+                      className="mt-1.5 text-xl leading-snug text-[var(--inv-ink)]"
                       style={{ fontFamily: 'var(--inv-font-display)' }}
                     >
                       {ms.title}
                     </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#764442]">{ms.story}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--inv-ink-muted)]">{ms.story}</p>
                   </div>
                 </DioramaObjectReveal>
               </StaggerItem>
@@ -1168,7 +1193,7 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
   const enableObjects = !isCalm;
 
   return (
-    <div className="relative overflow-hidden bg-[#F7EFE1] text-[#4A141A] pt-2.5 text-center">
+    <div className="relative overflow-hidden bg-[var(--inv-canvas)] text-[var(--inv-ink)] pt-2.5 text-center">
       {/* Top Songket Pucuk Rebung Valance */}
       <div className="relative z-10 px-2.5">
         <MinangPucukRebungBorder />
@@ -1209,12 +1234,13 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
               delay={0.05}
               scrollContainerRef={scrollContainerRef}
             >
-              <div className="aspect-[4/5] w-full overflow-hidden rounded-t-[96px] rounded-b-xl border-[3px] border-[#FFFBF4] shadow-md ring-1 ring-[#7A1A22]/30 bg-[#EFE2D2]">
+              <div className="aspect-[4/5] w-full overflow-hidden rounded-t-[96px] rounded-b-xl border-[3px] border-[var(--inv-surface)] shadow-md ring-1 ring-[var(--inv-accent)]/35 bg-[var(--inv-surface)]">
                 <img
                   src={coverPhoto}
                   alt={`Penutup ${coupleTitle}`}
                   className="h-full w-full object-cover"
                   style={{ objectPosition: coverObjectPos }}
+                  referrerPolicy="no-referrer"
                 />
               </div>
             </DioramaObjectReveal>
@@ -1227,8 +1253,8 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
           delay={0.14}
           scrollContainerRef={scrollContainerRef}
         >
-          <p className="text-[10px] uppercase tracking-[0.24em] font-semibold text-[#7A1A22]">
-            Terima Kasih
+          <p className="text-[10px] uppercase tracking-[0.24em] font-semibold text-[var(--inv-accent)]">
+            Tarimo Kasiah
           </p>
         </DioramaObjectReveal>
 
@@ -1239,12 +1265,12 @@ export const MinangClosingScene: React.FC<MinangClosingSceneProps> = ({
           scrollContainerRef={scrollContainerRef}
         >
           <p
-            className="mt-1 text-3xl text-[#4A141A]"
+            className="mt-1 text-3xl text-[var(--inv-ink)]"
             style={{ fontFamily: 'var(--inv-font-display)' }}
           >
             {coupleTitle}
           </p>
-          <p className="mt-1.5 mx-auto max-w-xs text-xs leading-relaxed text-[#764442]">
+          <p className="mt-1.5 mx-auto max-w-xs text-xs leading-relaxed text-[var(--inv-ink-muted)]">
             Merupakan kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.
           </p>
         </DioramaObjectReveal>

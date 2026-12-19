@@ -12,7 +12,6 @@ import {
   CloudOff,
   Copy,
   Cpu,
-  CreditCard,
   Crown,
   Download,
   Eye,
@@ -99,9 +98,6 @@ const AiConciergeModal = lazy(() =>
 const AiThemeMatcherModal = lazy(() =>
   import('./AiThemeMatcherModal').then((m) => ({ default: m.AiThemeMatcherModal }))
 );
-const BillingQrisModal = lazy(() =>
-  import('./BillingQrisModal').then((m) => ({ default: m.BillingQrisModal }))
-);
 const ReceptionScannerModal = lazy(() =>
   import('./ReceptionScannerModal').then((m) => ({ default: m.ReceptionScannerModal }))
 );
@@ -133,6 +129,7 @@ interface StudioEditorProps {
   isCloudSignedIn: boolean;
   cloudSyncing: boolean;
   isAdmin?: boolean;
+  adminContactWa?: string;
   pendingAccessCount?: number;
   onOpenAdminAccess?: () => void;
   onGoogleSignIn: () => Promise<UserSession | null | void>;
@@ -165,7 +162,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   giftConfirmations,
   session,
   domainMode,
-  voucherLead,
   cloudAuthReady,
   isCloudSignedIn,
   cloudSyncing,
@@ -184,7 +180,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   onChangeSlug,
   onUpdateDraft,
   onPublishProject,
-  onUpgradeTier,
   onUpdateGuests,
   onToggleWishHidden,
   onAddWish,
@@ -208,7 +203,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   const [aiOpen, setAiOpen] = useState(false);
   const [aiTarget, setAiTarget] = useState<AiTarget>('greeting_quote');
   const [matcherOpen, setMatcherOpen] = useState(false);
-  const [billingOpen, setBillingOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [vipScreenOpen, setVipScreenOpen] = useState(false);
   const [vipHighlightedGuest, setVipHighlightedGuest] = useState<GuestItem | null>(null);
@@ -2297,35 +2291,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           </button>
         </div>
 
-        {/* Billing & QRIS Upgrade Card */}
-        <div className="rounded-2xl border border-emerald-800/25 bg-emerald-50/45 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-emerald-900">Paket Aktif Anda</p>
-              <p className="text-sm font-semibold text-neutral-950">
-                Paket {project.tier.toUpperCase()}
-              </p>
-            </div>
-            {voucherLead && (
-              <span className="shrink-0 font-mono text-[11px] font-semibold text-emerald-800">
-                {voucherLead.code} (-20%)
-              </span>
-            )}
-          </div>
-          <p className="text-xs leading-relaxed text-neutral-600">
-            Aktifkan domain bersih <strong className="text-neutral-900">kalanikah.id</strong>,
-            bebas watermark, dan buka fitur QR Check-in / 3D Royal dengan sekali bayar via QRIS.
-          </p>
-          <button
-            type="button"
-            onClick={() => setBillingOpen(true)}
-            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-900 bg-white px-4 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-900 hover:text-white"
-          >
-            <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Upgrade Paket &amp; Bayar QRIS</span>
-          </button>
-        </div>
-
         {/* Domain Simulator Toggle */}
         <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
           <span className="block text-xs font-semibold text-neutral-900">
@@ -2575,14 +2540,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                 {isCloudSignedIn && session ? session.email : 'Mode Lokal'}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setBillingOpen(true)}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-emerald-800/25 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 whitespace-nowrap"
-            >
-              <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Paket {project.tier.toUpperCase()}</span>
-            </button>
           </div>
 
           {/* Desktop Left Scrollable Controls */}
@@ -2875,19 +2832,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             open={matcherOpen}
             onClose={() => setMatcherOpen(false)}
             onApplyMatch={handleApplyAiThemeMatch}
-          />
-        </Suspense>
-      )}
-
-      {/* Billing & QRIS Simulation Modal */}
-      {billingOpen && (
-        <Suspense fallback={null}>
-          <BillingQrisModal
-            open={billingOpen}
-            currentTier={project.tier}
-            voucherLead={voucherLead}
-            onClose={() => setBillingOpen(false)}
-            onPaymentSuccess={onUpgradeTier}
           />
         </Suspense>
       )}

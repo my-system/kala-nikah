@@ -6,13 +6,57 @@ service firebase.storage {
       allow read, write: if false;
     }
 
+    function isVerifiedUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function authEmailKey() {
+      return authEmailLower()
+        .replace('@', '-at-')
+        .replace('\\.', '-dot-')
+        .replace('[^a-z0-9\\-]', '_');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && authEmailLower() == 'yusufdarwis440@gmail.com';
+    }
+
+    function isAccessGateOpen() {
+      return firestore.exists(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/appConfig/accessControl)
+        && firestore.get(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/appConfig/accessControl).data.requireApproval == false;
+    }
+
+    function isExplicitlyDeniedAccess() {
+      return firestore.exists(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/accessRequests/$(request.auth.uid))
+        && firestore.get(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/accessRequests/$(request.auth.uid)).data.status in ['revoked', 'rejected'];
+    }
+
+    function hasApprovedStudioAccess() {
+      return isAdmin()
+        || isAccessGateOpen()
+        || (
+          firestore.exists(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/accessRequests/$(request.auth.uid))
+          && firestore.get(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/accessRequests/$(request.auth.uid)).data.status == 'approved'
+        )
+        || (
+          !isExplicitlyDeniedAccess()
+          && firestore.exists(/databases/ai-studio-kalanikahstudiou-6825c4af-a54b-4164-aae9-f2351128c8d2/documents/accessInvites/$(authEmailKey()))
+        );
+    }
+
     // Invitation media stored under invitations/{ownerUid}/{slug}/{fileName}
     match /invitations/{ownerUid}/{slug}/{fileName} {
       allow read: if slug.matches('^[a-z0-9-]{2,80}$')
         && fileName.matches('^[a-zA-Z0-9._-]{1,120}$');
 
-      allow write: if request.auth != null
-        && request.auth.token.email_verified == true
+      allow write: if isVerifiedUser()
         && request.auth.uid == ownerUid
         && slug.matches('^[a-z0-9-]{2,80}$')
         && fileName.matches('^[a-zA-Z0-9._-]{1,120}$')
@@ -22,10 +66,10 @@ service firebase.storage {
           ||
           (request.resource.contentType.matches('audio/(mpeg|mp3|mp4|ogg|wav)')
             && request.resource.size <= 8 * 1024 * 1024)
-        );
+        )
+        && hasApprovedStudioAccess();
 
-      allow delete: if request.auth != null
-        && request.auth.token.email_verified == true
+      allow delete: if isVerifiedUser()
         && request.auth.uid == ownerUid
         && slug.matches('^[a-z0-9-]{2,80}$');
     }

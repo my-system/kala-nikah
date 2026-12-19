@@ -90,7 +90,7 @@ export const ProjectsDashboardModal: React.FC<ProjectsDashboardModalProps> = ({
     const nextProject: InvitationProject = {
       id: `proj-${Date.now()}`,
       slug: uniqueSlug,
-      tier: 'premium',
+      tier: 'trial',
       status: 'draft',
       publishedVersion: 0,
       publishedAt: null,

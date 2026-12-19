@@ -31,6 +31,7 @@ interface OnboardingWizardProps {
   existingSession: UserSession | null;
   isCloudSignedIn: boolean;
   cloudAuthReady: boolean;
+  requireApproval?: boolean;
   onGoogleSignIn: () => Promise<UserSession | null>;
   onBackToLanding: () => void;
   onComplete: (data: InvitationData, tier: TierId, session: UserSession | null) => void;
@@ -43,6 +44,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   existingSession,
   isCloudSignedIn,
   cloudAuthReady,
+  requireApproval = false,
   onGoogleSignIn,
   onBackToLanding,
   onComplete,
@@ -181,7 +183,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         onComplete(previewData, initialTier, signedSession);
       } else {
         setGoogleAuthHint(
-          'Pop-up Google ditutup atau diblokir peramban. Izinkan pop-up lalu coba lagi, atau lanjutkan dalam Mode Lokal.'
+          requireApproval
+            ? 'Pop-up Google ditutup atau diblokir peramban. Izinkan pop-up lalu coba masuk kembali.'
+            : 'Pop-up Google ditutup atau diblokir peramban. Izinkan pop-up lalu coba lagi, atau lanjutkan dalam Mode Lokal.'
         );
       }
     } finally {
@@ -645,7 +649,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 Undangan {groomNickname} &amp; {brideNickname} sudah terbentuk.
               </h1>
               <p className="mt-1.5 text-xs text-neutral-600">
-                Gulir pratinjau langsung di bawah ini. Belum perlu kartu kredit maupun pembayaran.
+                Gulir pratinjau langsung di bawah ini untuk melihat pengalaman tamu Anda.
               </p>
             </div>
 
@@ -682,7 +686,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <span>
                 {isCloudSignedIn
                   ? 'Buka Draf di Studio Editor'
-                  : 'Simpan & Dapatkan Link Uji Coba 14 Hari (Gratis)'}
+                  : 'Simpan Draf & Buka Studio Editor'}
               </span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
@@ -772,19 +776,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </p>
               )}
 
-              <button
-                type="button"
-                data-testid="onboarding-local-mode-btn"
-                disabled={signingInGoogle}
-                onClick={handleContinueLocalMode}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-xs font-semibold text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-950 disabled:opacity-40"
-              >
-                Lewati dulu, lanjut dalam Mode Lokal
-              </button>
+              {!requireApproval && (
+                <button
+                  type="button"
+                  data-testid="onboarding-local-mode-btn"
+                  disabled={signingInGoogle}
+                  onClick={handleContinueLocalMode}
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-xs font-semibold text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-950 disabled:opacity-40"
+                >
+                  Lewati dulu, lanjut dalam Mode Lokal
+                </button>
+              )}
 
               <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-neutral-500">
                 <Lock className="h-3 w-3 text-emerald-800" aria-hidden="true" />
-                <span>Uji coba 14 hari gratis penuh tanpa kartu kredit</span>
+                <span>Draf tersimpan otomatis dan dapat disunting kapan saja</span>
               </p>
             </div>
           </div>

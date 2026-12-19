@@ -354,6 +354,7 @@ export function mergeCloudProjectsWithLocal(
     } else {
       bySlug.set(key, {
         ...existing,
+        tier: cloud.tier,
         ownerUid: existing.ownerUid || cloud.ownerUid,
         cloudSyncedAt: existing.cloudSyncedAt || cloud.cloudSyncedAt,
       });

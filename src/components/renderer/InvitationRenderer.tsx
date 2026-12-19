@@ -3899,8 +3899,8 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                           </span>
                           <span className="mt-0.5 text-[10px] text-[#7A1A22]">
                             {domainMode === 'trial'
-                              ? 'preview.kalanikah.id · Ketuk untuk klaim Voucher 20%'
-                              : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                              ? 'preview.kalanikah.id · Buat undangan serupa'
+                              : 'Suka tema ini? Buat undangan serupa di KalaNikah'}
                           </span>
                         </motion.button>
                       ) : (
@@ -3937,8 +3937,8 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         </span>
                         <span className="mt-0.5 text-[10px] text-[#F2D898]">
                           {domainMode === 'trial'
-                            ? 'preview.kalanikah.id · Ketuk untuk klaim Voucher 20%'
-                            : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                            ? 'preview.kalanikah.id · Buat undangan serupa'
+                            : 'Suka tema ini? Buat undangan serupa di KalaNikah'}
                         </span>
                       </motion.button>
                     ) : (
@@ -3972,8 +3972,8 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                         </span>
                         <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
                           {domainMode === 'trial'
-                            ? 'preview.kalanikah.id · Ketuk untuk klaim Voucher 20%'
-                            : 'Suka tema ini? Ketuk untuk simpan tema & Voucher 20%'}
+                            ? 'preview.kalanikah.id · Buat undangan serupa'
+                            : 'Suka tema ini? Buat undangan serupa di KalaNikah'}
                         </span>
                       </motion.button>
                     ) : (

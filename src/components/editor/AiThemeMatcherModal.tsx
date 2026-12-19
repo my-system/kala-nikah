@@ -106,6 +106,17 @@ export const AiThemeMatcherModal: React.FC<AiThemeMatcherModalProps> = ({
           recommendations?: ThemeMatchRecommendation[];
         };
 
+        const DARK_DEFAULT_THEMES = new Set<ThemeId>([
+          'keraton-jawa-25d',
+          'adat-minang-emas',
+          'exclusive-3d-royal',
+          'adat-bali-pawiwahan',
+          'editorial-monokrom',
+          'pendopo-cahaya-cinematic',
+          'layar-kisah-cinema',
+          'istana-kaca-botani',
+        ]);
+
         if (
           resp.ok &&
           payload.source === 'gemini' &&
@@ -125,22 +136,32 @@ export const AiThemeMatcherModal: React.FC<AiThemeMatcherModalProps> = ({
           detectedVibe = fallback.detectedVibe;
           summary = fallback.summary;
           paletteName = fallback.customPalette.name;
-          preferDark =
-            fallback.recommendations[0]?.themeId === 'keraton-jawa-25d' ||
-            fallback.recommendations[0]?.themeId === 'adat-minang-emas' ||
-            fallback.recommendations[0]?.themeId === 'exclusive-3d-royal';
+          preferDark = Boolean(
+            fallback.recommendations[0]?.themeId &&
+              DARK_DEFAULT_THEMES.has(fallback.recommendations[0].themeId)
+          );
           recommendations = fallback.recommendations;
           sourceLabel = 'Mode Harmoni Warna Lokal · Terkalibrasi WCAG';
         }
       } catch {
         const fallback = matchThemeLocallyFromColors(swatches);
+        const darkFallbackThemes = new Set<ThemeId>([
+          'keraton-jawa-25d',
+          'adat-minang-emas',
+          'exclusive-3d-royal',
+          'adat-bali-pawiwahan',
+          'editorial-monokrom',
+          'pendopo-cahaya-cinematic',
+          'layar-kisah-cinema',
+          'istana-kaca-botani',
+        ]);
         detectedVibe = fallback.detectedVibe;
         summary = fallback.summary;
         paletteName = fallback.customPalette.name;
-        preferDark =
-          fallback.recommendations[0]?.themeId === 'keraton-jawa-25d' ||
-          fallback.recommendations[0]?.themeId === 'adat-minang-emas' ||
-          fallback.recommendations[0]?.themeId === 'exclusive-3d-royal';
+        preferDark = Boolean(
+          fallback.recommendations[0]?.themeId &&
+            darkFallbackThemes.has(fallback.recommendations[0].themeId)
+        );
         recommendations = fallback.recommendations;
         sourceLabel = 'Mode Harmoni Warna Lokal · Terkalibrasi WCAG';
       }

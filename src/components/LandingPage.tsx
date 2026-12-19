@@ -2,9 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  Check,
   Eye,
-  Leaf,
   LogOut,
   Menu,
   ShieldCheck,
@@ -14,9 +12,8 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ThemeId, TierId, UserSession } from '../types/invitation';
-import { ASSET_IMAGES, PRICING_PLANS, THEME_LIST, THEME_MANIFESTS } from '../data/themes';
+import { ASSET_IMAGES, THEME_LIST, THEME_MANIFESTS } from '../data/themes';
 import { createDefaultInvitationData } from '../data/defaultInvitation';
-import { calculateInvitationSavings, formatRupiah } from '../utils/colorMatcher';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { PendopoGununganEmblem } from './renderer/CinematicStage';
 import { IstanaKacaDomeCrest } from './renderer/IstanaKacaStage';
@@ -136,7 +133,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [sandboxBride, setSandboxBride] = useState('Nadin');
   const [sandboxTheme, setSandboxTheme] = useState<ThemeId>('minimalis-japandi');
   const [themeFilter, setThemeFilter] = useState<ThemeFilterTab>('semua');
-  const [guestSliderCount, setGuestSliderCount] = useState(350);
   const sandboxScrollRef = useRef<HTMLDivElement>(null);
 
   const mobileOrderedThemes = useMemo(() => {
@@ -177,11 +173,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return THEME_LIST.filter((t) => t.category === themeFilter);
   }, [themeFilter]);
 
-  const savings = useMemo(
-    () => calculateInvitationSavings(guestSliderCount, 149_000),
-    [guestSliderCount]
-  );
-
   const sandboxData = useMemo(() => {
     const base = createDefaultInvitationData(sandboxTheme);
     return {
@@ -215,7 +206,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-8 sm:px-6">
           <a
             href="#/"
-            className="font-editorial text-[24px] font-semibold tracking-tight text-[#0C261F] whitespace-nowrap shrink-0 sm:text-[26px]"
+            className="font-editorial text-[22px] font-semibold tracking-[-0.02em] text-[#0C261F] whitespace-nowrap shrink-0 sm:text-[24px]"
           >
             KalaNikah
           </a>
@@ -245,24 +236,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Tema
             </a>
             <a
-              href="#kalkulator"
+              href="#keunggulan"
               onClick={(e) => {
                 e.preventDefault();
-                jumpToSection('kalkulator');
+                jumpToSection('keunggulan');
               }}
               className="transition-colors hover:text-[#0C261F] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              Kalkulator
-            </a>
-            <a
-              href="#harga"
-              onClick={(e) => {
-                e.preventDefault();
-                jumpToSection('harga');
-              }}
-              className="transition-colors hover:text-[#0C261F] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
-            >
-              Harga
+              Keunggulan
             </a>
             <button
               type="button"
@@ -382,8 +363,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {[
                 { label: 'Showcase', id: 'showcase' },
                 { label: 'Koleksi 13 Tema', id: 'tema' },
-                { label: 'Kalkulator Hemat', id: 'kalkulator' },
-                { label: 'Harga Paket', id: 'harga' },
+                { label: 'Keunggulan Studio', id: 'keunggulan' },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -499,15 +479,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <main>
         {/* HERO: Visual-First Luxury Bridal Atelier on Mobile + Editorial Split on Desktop */}
         <section className="relative overflow-hidden">
-          <div className="mx-auto max-w-6xl px-4 pt-5 pb-10 sm:px-6 sm:pt-8 lg:pt-12 lg:pb-20">
+          <div className="mx-auto max-w-6xl px-4 pt-5 pb-10 sm:px-6 sm:pt-7 lg:pt-8 lg:pb-14">
             {/* Mobile-Only Ultra-Crisp Poetic Headline (Visual Phone Follows Immediately) */}
             <div className="mb-4 text-center lg:hidden">
               <h1
-                className="font-editorial text-[31px] font-medium leading-[1.06] tracking-[-0.015em] text-[#111915]"
+                className="font-editorial text-[28px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915]"
                 style={{ textWrap: 'balance' }}
               >
                 Undangan digital yang{' '}
-                <em className="font-normal italic text-[#0D3B2E]">tenang</em> &amp; berkelas.
+                <em className="font-medium italic text-[#0D3B2E]">tenang</em> &amp; berkelas.
               </h1>
               <p className="mt-1.5 text-xs text-[#646961]">
                 13 tema budaya &amp; sinematik 2.5D · Siap dalam 3 menit
@@ -519,20 +499,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="order-2 min-w-0 lg:order-1 lg:col-span-6">
                 {/* Desktop Full Editorial Copy */}
                 <div className="hidden lg:block">
-                  <p className="text-xs font-medium tracking-[0.14em] text-[#8E6F3E]">
+                  <p className="text-[11px] font-semibold tracking-[0.16em] text-[#8E6F3E] uppercase">
                     kalanikah.id · Studio Undangan Digital Indonesia
                   </p>
 
                   <h1
-                    className="mt-2.5 font-editorial text-[clamp(2.4rem,4.3vw,3.95rem)] font-medium leading-[1.05] tracking-[-0.015em] text-[#111915]"
+                    className="mt-2 font-editorial text-[clamp(1.95rem,2.95vw,2.75rem)] font-semibold leading-[1.12] tracking-[-0.025em] text-[#111915]"
                     style={{ textWrap: 'balance' }}
                   >
                     Undangan pernikahan digital yang{' '}
-                    <em className="font-normal italic text-[#0D3B2E]">tenang,</em> cepat dibuka, dan
+                    <em className="font-medium italic text-[#0D3B2E]">tenang,</em> cepat dibuka, dan
                     rapi di WhatsApp.
                   </h1>
 
-                  <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#555A53]">
+                  <p className="mt-3 max-w-xl text-[14.5px] leading-relaxed text-[#555A53]">
                     Susun undangan berkelas atelier dalam 3 menit langsung dari ponsel. Cocokkan
                     palet warna otomatis dari foto pre-wedding dengan AI, lengkap dengan validasi
                     peta anti-phishing dan 13 tema budaya hingga sinematik 2.5D.
@@ -622,7 +602,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       onClick={() => onStartOnboarding(sandboxTheme)}
                       className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#0C261F] px-6 text-sm font-semibold text-[#F7F3EB] shadow-[0_14px_30px_-14px_rgba(12,38,31,0.55)] transition-all duration-200 hover:bg-[#143B30] whitespace-nowrap"
                     >
-                      <span>Buat Undangan Gratis</span>
+                      <span>Mulai Buat Undangan</span>
                       <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </button>
                     <button
@@ -637,7 +617,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
 
                 {/* Desktop Interactive Atelier Sandbox Surface */}
-                <div className="mt-6 hidden rounded-2xl border border-[#E2DACA] bg-[#FFFEFB] p-6 shadow-[0_14px_40px_-24px_rgba(12,38,31,0.22)] lg:block">
+                <div className="mt-4 hidden rounded-2xl border border-[#E2DACA] bg-[#FFFEFB] p-5 shadow-[0_14px_40px_-24px_rgba(12,38,31,0.22)] lg:block">
                   <div className="flex items-baseline justify-between gap-2 border-b border-[#EFEAE0] pb-2.5">
                     <h2 className="text-sm font-semibold text-[#111915]">
                       Coba Langsung Nama Anda
@@ -694,8 +674,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       aria-label="Pilihan tema pratinjau langsung"
                       className="space-y-2 rounded-xl bg-[#F2EFE7] p-2"
                     >
-                      {/* Classic & Traditional Themes: Smooth 1-Row Horizontal Rail on Mobile, Balanced Wrap on Desktop */}
-                      <div className="phone-screen-scroll -mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-0.5 snap-x sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+                      {/* Classic & Traditional Themes: Smooth 1-Row Horizontal Rail on Mobile, Balanced 4+3 Centered Wrap on Desktop */}
+                      <div className="phone-screen-scroll -mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-0.5 snap-x sm:mx-0 sm:flex-wrap sm:justify-center sm:overflow-visible sm:px-0 sm:pb-0">
                         {THEME_LIST.filter(
                           (t) => !t.cinematicProfile || t.cinematicProfile === 'none'
                         ).map((t) => {
@@ -707,7 +687,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                               type="button"
                               aria-selected={active}
                               onClick={() => setSandboxTheme(t.id)}
-                              className={`flex min-h-[42px] shrink-0 snap-start items-center justify-center gap-1.5 rounded-lg px-3 text-[11px] font-medium transition-all duration-200 whitespace-nowrap sm:flex-1 sm:basis-[calc(33.333%-6px)] sm:px-2.5 sm:text-xs ${
+                              className={`flex min-h-[42px] shrink-0 snap-start items-center justify-center gap-1.5 rounded-lg px-3 text-[11px] font-medium transition-all duration-200 whitespace-nowrap sm:w-[calc(25%-5px)] sm:px-2 sm:text-xs ${
                                 active
                                   ? 'bg-white text-[#0C261F] shadow-xs ring-1 ring-[#0C261F]/12'
                                   : 'bg-white/45 text-[#52574F] hover:bg-white/80 hover:text-[#111915]'
@@ -793,7 +773,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       onClick={() => onStartOnboarding(sandboxTheme)}
                       className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#0C261F] px-5 text-sm font-semibold text-[#F7F3EB] transition-all duration-200 hover:bg-[#143B30] whitespace-nowrap"
                     >
-                      <span>Buat Undangan Gratis (3 Menit)</span>
+                      <span>Mulai Buat Undangan (3 Menit)</span>
                       <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </button>
                     <button
@@ -939,9 +919,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 label: 'Validasi Google Maps resmi anti-.APK',
               },
               {
-                value: 'Hemat 97%',
-                shortLabel: 'Tanpa cetak',
-                label: 'Dibanding cetak fisik untuk 350+ tamu',
+                value: 'QR Check-in',
+                shortLabel: 'Tamu VIP',
+                label: 'RSVP real-time, kartu QR & layar sambutan VIP',
               },
             ].map((stat, idx) => (
               <div
@@ -952,7 +932,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   idx < 3 ? 'sm:border-r sm:border-[#EFEAE0]' : ''
                 }`}
               >
-                <p className="font-editorial text-[22px] font-semibold text-[#0C261F] tabular-nums sm:text-3xl">
+                <p className="font-editorial text-[20px] font-semibold tracking-[-0.015em] text-[#0C261F] tabular-nums sm:text-[26px]">
                   {stat.value}
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#60655D] sm:hidden">{stat.shortLabel}</p>
@@ -979,11 +959,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Koleksi Kurasi Atelier
                 </p>
                 <h2
-                  className="mt-1.5 font-editorial text-[28px] font-medium leading-[1.08] text-[#111915] sm:mt-2 sm:text-5xl"
+                  className="mt-1.5 font-editorial text-[26px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915] sm:mt-2 sm:text-[42px]"
                   style={{ textWrap: 'balance' }}
                 >
                   Tiga belas tema{' '}
-                  <em className="font-normal italic text-[#0D3B2E]">pilihan atelier.</em>
+                  <em className="font-medium italic text-[#0D3B2E]">pilihan atelier.</em>
                 </h2>
                 <p className="mt-3 hidden text-sm leading-relaxed text-[#555A53] sm:block">
                   Berpindah dari Minimalis Japandi, Adat Sunda Melati, Adat Bali Pawiwahan,
@@ -1209,6 +1189,92 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         </div>
                         <div className="h-3" />
                       </div>
+                    ) : theme.id === 'adat-sunda-melati' ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#F7F4EA] text-center text-[#1C3028]">
+                        <img
+                          src={theme.previewImage}
+                          alt={`Pratinjau tema ${theme.name}`}
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 h-full w-full object-cover object-[50%_20%] transition-transform duration-700 group-hover:scale-[1.04]"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              'linear-gradient(180deg, rgba(247,244,234,0.45) 0%, rgba(28,48,40,0.22) 48%, rgba(20,38,31,0.82) 100%)',
+                          }}
+                        />
+                        {/* Symmetrical Tirai Melati & Siger Frame */}
+                        <div className="pointer-events-none absolute inset-3 rounded-t-[72px] rounded-b-xl border border-[#F8F6EE]/55" />
+                        <div className="relative z-10 flex w-full items-center justify-between px-4 pt-3">
+                          {theme.badge && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-[#2F6652]/30 bg-[#FAF8F2]/92 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#2F6652]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                          <span className="rounded-sm bg-[#2F6652]/90 px-2 py-0.5 text-[9px] font-semibold tracking-[0.14em] text-[#FAF8F2] uppercase">
+                            Siger Melati
+                          </span>
+                        </div>
+                        <div className="relative z-10 mt-auto pb-3.5 px-4 text-[#FAF8F2]">
+                          <svg viewBox="0 0 120 34" className="mx-auto mb-1 h-5 w-16 text-[#E6CE93]" aria-hidden="true">
+                            <path
+                              d="M10 30 C20 20 32 16 44 17 C51 9 56 5 60 2 C64 5 69 9 76 17 C88 16 100 20 110 30"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                            />
+                            <circle cx="60" cy="10" r="2.2" fill="currentColor" />
+                          </svg>
+                          <p className="font-editorial text-2xl leading-tight drop-shadow-sm">
+                            Bagas &amp; Nadin
+                          </p>
+                          <p className="mt-0.5 text-[10px] tracking-[0.18em] text-[#F1E7CB] uppercase">
+                            Tirai Ronce Melati 2.5D
+                          </p>
+                        </div>
+                      </div>
+                    ) : theme.id === 'adat-bali-pawiwahan' ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#241613] text-center text-[#F7EFE2]">
+                        <img
+                          src={theme.previewImage}
+                          alt={`Pratinjau tema ${theme.name}`}
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 h-full w-full object-cover object-[50%_20%] transition-transform duration-700 group-hover:scale-[1.04]"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              'linear-gradient(180deg, rgba(36,22,19,0.52) 0%, rgba(36,22,19,0.22) 45%, rgba(24,14,12,0.88) 100%)',
+                          }}
+                        />
+                        {/* Split Candi Bentar Terraced Frame */}
+                        <div className="pointer-events-none absolute inset-y-3 left-3 right-1/2 mr-1 border-t border-b border-l border-[#D8A855]/45" />
+                        <div className="pointer-events-none absolute inset-y-3 left-1/2 right-3 ml-1 border-t border-b border-r border-[#D8A855]/45" />
+                        <div className="relative z-10 flex w-full items-center justify-between px-4 pt-3">
+                          {theme.badge && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-[#D8A855]/50 bg-[#241613]/88 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#E6C275]">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                              {theme.badge}
+                            </span>
+                          )}
+                          <span className="rounded-sm bg-[#D8A855]/92 px-2 py-0.5 text-[9px] font-bold tracking-[0.14em] text-[#20130E] uppercase">
+                            Candi Bentar
+                          </span>
+                        </div>
+                        <div className="relative z-10 mt-auto pb-3.5 px-4">
+                          <p className="text-[9px] tracking-[0.22em] text-[#E6C275] uppercase">
+                            Om Swastyastu · Pawiwahan
+                          </p>
+                          <p className="mt-0.5 font-cinzel text-xl tracking-wide text-[#FDF7EC] drop-shadow-sm">
+                            Bagas &amp; Nadin
+                          </p>
+                        </div>
+                      </div>
                     ) : (
                       <>
                         <img
@@ -1227,7 +1293,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                   <div className="flex flex-1 flex-col p-4 sm:p-5">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="truncate font-editorial text-xl font-semibold leading-tight text-[#111915] sm:text-2xl">
+                      <h3 className="truncate font-editorial text-[19px] font-semibold leading-snug tracking-[-0.015em] text-[#111915] sm:text-[21px]">
                         <span className="sm:hidden">{theme.shortName}</span>
                         <span className="hidden sm:inline">{theme.name}</span>
                       </h3>
@@ -1278,142 +1344,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* DARK FOREST EMERALD & CHAMPAGNE GOLD LUXURY SECTION: KALKULATOR HEMAT UNDANGAN */}
-        <section
-          id="kalkulator"
-          className="relative overflow-hidden border-y border-[#1B4236] bg-[#0C261F] py-10 text-[#F7F3EB] sm:py-20"
-        >
-          {/* Subtle Architectural Gold Radial Light */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 right-0 h-96 w-96 rounded-full opacity-25 blur-3xl"
-            style={{ background: 'radial-gradient(circle, #DEC087 0%, transparent 70%)' }}
-          />
-
-          <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12 lg:gap-10">
-              <div className="lg:col-span-5">
-                <p className="text-[11px] font-medium tracking-[0.14em] text-[#DEC087] sm:text-xs">
-                  Kalkulator Hemat
-                </p>
-                <h2
-                  className="mt-1.5 font-editorial text-[28px] font-medium leading-[1.08] text-[#F7F3EB] sm:mt-2.5 sm:text-5xl"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Hemat anggaran untuk{' '}
-                  <em className="font-normal italic text-[#DEC087]">bulan madu.</em>
-                </h2>
-                <p className="mt-3.5 hidden text-sm leading-relaxed text-[#C9D3CE] sm:block">
-                  Geser estimasi jumlah tamu Anda untuk membandingkan biaya cetak fisik (rata-rata
-                  Rp12.500/tamu termasuk kartu, amplop, dan pengiriman) dibanding satu kali bayar
-                  paket Premium KalaNikah.
-                </p>
-              </div>
-
-              <div className="lg:col-span-7">
-                <div className="rounded-2xl border border-[#DEC087]/25 bg-[#12332A]/90 p-4 sm:p-7">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <label
-                      htmlFor="savings-guest-slider"
-                      className="text-xs font-medium text-[#D6DFDA]"
-                    >
-                      Estimasi Jumlah Tamu
-                    </label>
-                    <span
-                      data-testid="savings-guest-value"
-                      className="font-editorial text-2xl font-semibold text-[#DEC087] tabular-nums sm:text-3xl"
-                    >
-                      {savings.guestCount.toLocaleString('id-ID')} Tamu
-                    </span>
-                  </div>
-
-                  <div className="mt-4 sm:mt-5">
-                    <input
-                      id="savings-guest-slider"
-                      type="range"
-                      min={100}
-                      max={1000}
-                      step={50}
-                      value={guestSliderCount}
-                      onChange={(e) => setGuestSliderCount(Number(e.target.value))}
-                      className="atelier-range w-full cursor-pointer"
-                    />
-                    <div className="mt-2 flex justify-between text-[11px] text-[#9EB2AA] tabular-nums sm:mt-2.5">
-                      <span>100 tamu</span>
-                      <span>500 tamu</span>
-                      <span>1.000 tamu</span>
-                    </div>
-                  </div>
-
-                  {/* Mobile 2+1 Balanced Metric Breakdown / Desktop 3-Column */}
-                  <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:grid-cols-3 sm:gap-3">
-                    <div className="rounded-xl border border-white/10 bg-[#0B211B] p-3.5 sm:p-4">
-                      <p className="text-[11px] text-[#A2B5AD]">Cetak Fisik</p>
-                      <p
-                        data-testid="savings-print-cost"
-                        className="mt-1 font-editorial text-xl font-medium text-[#A2B5AD] line-through tabular-nums sm:mt-1.5 sm:text-2xl"
-                      >
-                        {formatRupiah(savings.printTotalCost)}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#7E968D] sm:text-[11px]">
-                        ±{formatRupiah(savings.printUnitCost)} / tamu
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl border border-white/10 bg-[#0B211B] p-3.5 sm:p-4">
-                      <p className="text-[11px] text-[#A2B5AD]">KalaNikah Premium</p>
-                      <p className="mt-1 font-editorial text-xl font-semibold text-[#F7F3EB] tabular-nums sm:mt-1.5 sm:text-2xl">
-                        {formatRupiah(savings.kalanikahCost)}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#98CEB4] sm:text-[11px]">
-                        Tamu tanpa batas
-                      </p>
-                    </div>
-
-                    <div className="col-span-2 flex items-center justify-between gap-3 rounded-xl border border-[#DEC087]/50 bg-gradient-to-br from-[#1C473B] to-[#12332A] p-4 sm:col-span-1 sm:block">
-                      <div>
-                        <p className="text-[11px] text-[#EBD6AC]">Total Penghematan Anda</p>
-                        <p
-                          data-testid="savings-total-amount"
-                          className="mt-1 font-editorial text-2xl font-semibold text-[#DEC087] tabular-nums sm:mt-1.5"
-                        >
-                          {formatRupiah(savings.savingsAmount)}
-                        </p>
-                      </div>
-                      <p className="shrink-0 text-right text-xs font-semibold text-[#F4E6C8] tabular-nums sm:mt-0.5 sm:text-left sm:text-[11px] sm:font-normal">
-                        Hemat {savings.savingsPercent}%
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:pt-5">
-                    <p className="inline-flex items-center gap-2 text-xs text-[#C9D3CE] tabular-nums">
-                      <Leaf className="h-4 w-4 shrink-0 text-[#DEC087]" aria-hidden="true" />
-                      <span>
-                        Sekaligus menyelamatkan{' '}
-                        <strong className="font-semibold text-[#F7F3EB]">
-                          {savings.paperSheetsSaved.toLocaleString('id-ID')} lembar
-                        </strong>{' '}
-                        kertas cetak.
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onStartOnboarding(sandboxTheme, 'premium')}
-                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#DEC087] px-5 text-xs font-semibold text-[#0C261F] transition-colors hover:bg-[#EAD1A1] sm:w-auto sm:rounded-xl whitespace-nowrap"
-                    >
-                      <span>Mulai Hemat Sekarang</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* EDITORIAL ATELIER CRAFTSMANSHIP SPREAD (Asymmetric Photography + Concise Hairline List) */}
-        <section id="keunggulan" className="bg-[#FFFEFB] py-10 sm:py-20">
+        <section id="keunggulan" className="border-t border-[#E5DEC9] bg-[#FFFEFB] py-10 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="grid grid-cols-1 items-stretch gap-7 lg:grid-cols-12 lg:gap-12">
               {/* Left 5 Cols: Bespoke Travertine & Wax Seal Editorial Photography + Real Quote */}
@@ -1427,7 +1359,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0C261F]/90 via-[#0C261F]/25 to-transparent" />
                   <div className="absolute inset-x-0 bottom-0 p-5 text-[#F7F3EB] sm:p-6">
-                    <p className="font-editorial text-lg italic leading-snug sm:text-2xl">
+                    <p className="font-editorial text-lg italic leading-snug sm:text-[21px]">
                       “Cepat sekali dibuka di WhatsApp dan terlihat seperti cetakan eksklusif.”
                     </p>
                     <p className="mt-2.5 text-[11px] text-[#DEC087] sm:text-xs">
@@ -1444,7 +1376,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Keunggulan Studio
                   </p>
                   <h2
-                    className="mt-1.5 font-editorial text-[28px] font-medium leading-[1.08] text-[#111915] sm:mt-2 sm:text-4xl"
+                    className="mt-1.5 font-editorial text-[26px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915] sm:mt-2 sm:text-[38px]"
                     style={{ textWrap: 'balance' }}
                   >
                     Dirancang tenang untuk tamu di Indonesia.
@@ -1473,9 +1405,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     },
                     {
                       num: '04',
-                      title: 'QR Check-in & Aktivasi QRIS',
-                      shortDesc: 'Draf aman, kartu QR tamu VIP, dan aktivasi instan.',
-                      desc: 'Suntingan draf tidak pernah mengganggu tamu yang sedang membuka undangan sebelum Anda menekan Terbitkan. Lengkap dengan kartu akses QR dan pembayaran QRIS.',
+                      title: 'QR Check-in & Draf Aman',
+                      shortDesc: 'Draf aman sebelum terbit, plus kartu QR tamu VIP.',
+                      desc: 'Suntingan draf tidak pernah mengganggu tamu yang sedang membuka undangan sebelum Anda menekan Terbitkan. Lengkap dengan kartu akses QR dan layar sambutan tamu VIP.',
                     },
                   ].map((item) => (
                     <div
@@ -1502,117 +1434,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* COUTURE TRANSPARENT PRICING (Swipeable Horizontal Deck on Mobile) */}
-        <section id="harga" className="border-t border-[#E5DEC9] bg-[#F8F6F1] py-10 sm:py-20">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="max-w-2xl">
-              <p className="text-[11px] font-medium tracking-[0.14em] text-[#8E6F3E] sm:text-xs">
-                Sekali Bayar · Tanpa Langganan
-              </p>
-              <h2
-                className="mt-1.5 font-editorial text-[28px] font-medium leading-[1.08] text-[#111915] sm:mt-2 sm:text-5xl"
-                style={{ textWrap: 'balance' }}
-              >
-                Gratis 14 hari, bayar saat{' '}
-                <em className="font-normal italic text-[#0D3B2E]">siap dibagikan.</em>
-              </h2>
-            </div>
-
-            <div className="phone-screen-scroll -mx-4 mt-5 flex gap-3.5 overflow-x-auto px-4 pb-2 snap-x sm:mx-0 sm:mt-10 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
-              {PRICING_PLANS.map((plan) => {
-                const isFeatured = Boolean(plan.highlight);
-                return (
-                  <div
-                    key={plan.id}
-                    className={`flex w-[78vw] max-w-[292px] shrink-0 snap-center flex-col rounded-[24px] border p-5 transition-all duration-200 sm:w-auto sm:max-w-none sm:rounded-2xl sm:p-6 ${
-                      isFeatured
-                        ? 'border-[#0C261F] bg-[#0C261F] text-[#F7F3EB] shadow-[0_24px_50px_-24px_rgba(12,38,31,0.55)]'
-                        : 'border-[#E2DACA] bg-[#FFFEFB] text-[#111915]'
-                    }`}
-                  >
-                    <div
-                      className={`text-[11px] font-medium sm:text-xs ${
-                        isFeatured ? 'text-[#DEC087]' : 'text-[#6A6F67]'
-                      }`}
-                    >
-                      {plan.audience}
-                    </div>
-                    <h3 className="mt-1 font-editorial text-2xl font-semibold">{plan.name}</h3>
-
-                    <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums sm:mt-4">
-                      <span
-                        className={`font-editorial text-3xl font-semibold sm:text-4xl ${
-                          isFeatured ? 'text-[#DEC087]' : 'text-[#111915]'
-                        }`}
-                      >
-                        {plan.priceLabel}
-                      </span>
-                    </div>
-                    <p
-                      className={`mt-0.5 text-[11px] sm:mt-1 sm:text-xs ${
-                        isFeatured ? 'text-[#B9C7C0]' : 'text-[#6A6F67]'
-                      }`}
-                    >
-                      {plan.period}
-                    </p>
-
-                    <ul
-                      className={`mt-4 flex-1 space-y-2 border-t pt-4 text-xs sm:mt-5 sm:space-y-2.5 sm:pt-5 ${
-                        isFeatured
-                          ? 'border-white/15 text-[#E5ECE8]'
-                          : 'border-[#EFEAE0] text-[#464B44]'
-                      }`}
-                    >
-                      {plan.features.map((feat, fIdx) => (
-                        <li
-                          key={feat}
-                          className={`items-start gap-2 ${fIdx >= 4 ? 'hidden sm:flex' : 'flex'}`}
-                        >
-                          <Check
-                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                              isFeatured ? 'text-[#DEC087]' : 'text-[#0D3B2E]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <button
-                      type="button"
-                      onClick={() => onStartOnboarding(sandboxTheme, plan.id)}
-                      className={`mt-5 min-h-[44px] w-full rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap sm:mt-6 sm:min-h-[46px] sm:rounded-xl ${
-                        isFeatured
-                          ? 'bg-[#DEC087] text-[#0C261F] hover:bg-[#EAD1A1]'
-                          : 'border border-[#D8D0BE] bg-white text-[#111915] hover:border-[#0C261F] hover:bg-[#0C261F] hover:text-[#F7F3EB]'
-                      }`}
-                    >
-                      Pilih {plan.name}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-2 text-center text-[11px] text-[#8E6F3E] sm:hidden">
-              Geser untuk bandingkan 4 paket →
-            </p>
-          </div>
-        </section>
-
         {/* Quiet Editorial Closing Invitation Band */}
         <section className="border-t border-[#E5DEC9] bg-[#EFECE4] py-10 sm:py-16">
           <div className="mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6">
             <h2
-              className="font-editorial text-[28px] font-medium leading-[1.08] text-[#111915] sm:text-5xl"
+              className="font-editorial text-[26px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915] sm:text-[42px]"
               style={{ textWrap: 'balance' }}
             >
               Mulai undangan impian Anda di{' '}
-              <em className="font-normal italic text-[#0D3B2E]">KalaNikah.</em>
+              <em className="font-medium italic text-[#0D3B2E]">KalaNikah.</em>
             </h2>
             <p className="mt-3 hidden max-w-xl text-sm text-[#555A53] sm:block">
-              Coba seluruh 13 tema, AI pencocok warna foto, dan simulator tautan WhatsApp secara
-              gratis selama 14 hari tanpa kartu kredit.
+              Susun seluruh 13 tema, AI pencocok warna foto, dan simulator tautan WhatsApp langsung
+              dari studio Anda dalam hitungan menit.
             </p>
             <div className="mt-5 flex w-full flex-col items-center gap-2 sm:mt-6 sm:w-auto sm:flex-row sm:gap-3">
               <button
@@ -1620,7 +1454,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={() => onStartOnboarding(sandboxTheme)}
                 className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#0C261F] px-7 text-sm font-semibold text-[#F7F3EB] transition-colors hover:bg-[#143B30] sm:w-auto sm:rounded-xl whitespace-nowrap"
               >
-                <span>Buat Undangan Gratis</span>
+                <span>Mulai Buat Undangan</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <button

@@ -15,6 +15,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import type { TierId } from '../types/invitation';
 import {
   ACCESS_LIMITS,
   DEFAULT_ACCESS_CONFIG,
@@ -460,5 +461,96 @@ export async function revokeEmailPreAccess(emailKey: string): Promise<void> {
     await deleteDoc(doc(db, 'accessInvites', emailKey));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export interface AdminInvitationSummary {
+  slug: string;
+  ownerUid: string;
+  coupleTitle: string;
+  status: 'draft' | 'published';
+  tier: TierId;
+  themeId: string;
+  updatedAt: string | null;
+}
+
+const VALID_TIERS: ReadonlySet<TierId> = new Set(['trial', 'basic', 'premium', 'exclusive']);
+
+function normalizeTier(raw: unknown): TierId {
+  const val = String(raw ?? 'trial') as TierId;
+  return VALID_TIERS.has(val) ? val : 'trial';
+}
+
+export function subscribeAdminInvitations(
+  onChange: (items: AdminInvitationSummary[]) => void,
+  onError?: (message: string) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'invitations'),
+    orderBy('updatedAt', 'desc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: AdminInvitationSummary[] = snap.docs.map((docSnap) => {
+        const raw = docSnap.data() as Record<string, unknown>;
+        const dataMap = (raw.data && typeof raw.data === 'object' ? raw.data : {}) as Record<
+          string,
+          unknown
+        >;
+        const cover = (dataMap.cover && typeof dataMap.cover === 'object' ? dataMap.cover : {}) as Record<
+          string,
+          unknown
+        >;
+        const groom = typeof cover.groomNickname === 'string' && cover.groomNickname.trim()
+          ? cover.groomNickname.trim()
+          : 'Mempelai Pria';
+        const bride = typeof cover.brideNickname === 'string' && cover.brideNickname.trim()
+          ? cover.brideNickname.trim()
+          : 'Mempelai Wanita';
+        return {
+          slug: typeof raw.slug === 'string' && raw.slug ? raw.slug : docSnap.id,
+          ownerUid: typeof raw.ownerUid === 'string' ? raw.ownerUid : '',
+          coupleTitle: `${groom} & ${bride}`,
+          status: raw.status === 'published' ? 'published' : 'draft',
+          tier: normalizeTier(raw.tier),
+          themeId: typeof raw.themeId === 'string' ? raw.themeId : 'minimalis-japandi',
+          updatedAt: timestampToIso(raw.updatedAt),
+        };
+      });
+      onChange(items);
+    },
+    (err) => {
+      onError?.(err.message || 'Gagal memuat daftar undangan cloud.');
+    }
+  );
+}
+
+export async function adminUpdateInvitationTier(
+  rawSlug: string,
+  nextTier: TierId
+): Promise<void> {
+  const user = auth.currentUser;
+  const adminEmail = normalizeEmail(user?.email);
+  if (!user || !isAdminEmail(adminEmail, user.emailVerified)) {
+    throw new Error('Hanya pemilik website yang dapat mengubah paket undangan di Cloud.');
+  }
+  if (!VALID_TIERS.has(nextTier)) {
+    throw new Error('Paket undangan tidak valid.');
+  }
+  const slug = rawSlug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 80);
+  if (!slug || slug.length < 2) {
+    throw new Error('Slug undangan tidak valid.');
+  }
+
+  const path = `invitations/${slug}`;
+  try {
+    await updateDoc(doc(db, 'invitations', slug), {
+      tier: nextTier,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }

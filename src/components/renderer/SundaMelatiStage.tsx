@@ -102,13 +102,13 @@ const SigerCrownSvg: React.FC<{ className?: string }> = ({ className = 'h-12 w-3
  */
 const RonceMelatiCurtain: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
   <div
-    className={`relative h-full w-full overflow-hidden border-${side === 'left' ? 'r' : 'l'}`}
+    className={`relative h-full w-full overflow-hidden ${side === 'left' ? 'border-r' : 'border-l'}`}
     style={{
       background:
         side === 'left'
-          ? 'linear-gradient(125deg, rgba(246, 243, 233, 0.96) 0%, rgba(235, 241, 234, 0.92) 100%)'
-          : 'linear-gradient(235deg, rgba(246, 243, 233, 0.96) 0%, rgba(235, 241, 234, 0.92) 100%)',
-      borderColor: 'rgba(47, 102, 82, 0.22)',
+          ? 'linear-gradient(125deg, color-mix(in oklch, var(--inv-canvas) 96%, var(--inv-surface)) 0%, color-mix(in oklch, var(--inv-canvas) 90%, var(--inv-accent) 10%) 100%)'
+          : 'linear-gradient(235deg, color-mix(in oklch, var(--inv-canvas) 96%, var(--inv-surface)) 0%, color-mix(in oklch, var(--inv-canvas) 90%, var(--inv-accent) 10%) 100%)',
+      borderColor: 'color-mix(in oklch, var(--inv-accent) 28%, transparent)',
     }}
   >
     {/* Hanging jasmine garland SVG strands */}
@@ -120,15 +120,23 @@ const RonceMelatiCurtain: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
             y1="0"
             x2={x}
             y2={310 + (idx % 2) * 75}
-            stroke="#5E7E6C"
-            strokeOpacity="0.35"
+            stroke="var(--inv-accent)"
+            strokeOpacity="0.4"
             strokeWidth="1"
             strokeDasharray="3 4"
           />
           {[32, 74, 118, 164, 212, 260, 306].map((y) => (
             <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
-              <ellipse cx="0" cy="0" rx="5.5" ry="7.5" fill="#FFFFFF" stroke="#C8BE9C" strokeWidth="0.7" />
-              <circle cx="0" cy="-2" r="1.4" fill="#A9B996" />
+              <ellipse
+                cx="0"
+                cy="0"
+                rx="5.5"
+                ry="7.5"
+                fill="color-mix(in oklch, var(--inv-surface) 92%, #FFFFFF)"
+                stroke="color-mix(in oklch, var(--inv-accent) 45%, var(--inv-border))"
+                strokeWidth="0.7"
+              />
+              <circle cx="0" cy="-2" r="1.4" fill="var(--inv-accent)" fillOpacity="0.7" />
             </g>
           ))}
         </g>
@@ -201,7 +209,7 @@ export const SundaMelatiVeilCover: React.FC<SundaMelatiVeilCoverProps> = ({
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(248, 246, 238, 0.75) 0%, rgba(248, 246, 238, 0.55) 50%, rgba(28, 48, 40, 0.35) 100%)',
+              'linear-gradient(180deg, color-mix(in oklch, var(--inv-canvas) 78%, transparent) 0%, color-mix(in oklch, var(--inv-canvas) 58%, transparent) 50%, color-mix(in oklch, var(--inv-canvas) 82%, var(--inv-accent) 18%) 100%)',
           }}
         />
       </motion.div>
@@ -236,39 +244,58 @@ export const SundaMelatiVeilCover: React.FC<SundaMelatiVeilCoverProps> = ({
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-30 mx-auto flex w-full max-w-[332px] flex-col items-center rounded-[28px] border px-6 py-8 backdrop-blur-md"
         style={{
-          backgroundColor: 'rgba(252, 250, 244, 0.9)',
-          borderColor: 'rgba(47, 102, 82, 0.25)',
-          color: '#1C3028',
-          boxShadow: '0 22px 54px -20px rgba(28, 48, 40, 0.28)',
+          backgroundColor: 'color-mix(in oklch, var(--inv-surface) 90%, transparent)',
+          borderColor: 'color-mix(in oklch, var(--inv-accent) 32%, var(--inv-border))',
+          color: 'var(--inv-ink)',
+          boxShadow: '0 22px 54px -20px rgba(0, 0, 0, 0.34)',
         }}
       >
         <SigerCrownSvg className="mb-2 h-11 w-32" />
 
-        <p className="text-[10px] font-semibold tracking-[0.24em] uppercase text-[#2F6652]">
+        <p
+          className="text-[10px] font-semibold tracking-[0.24em] uppercase"
+          style={{ color: 'var(--inv-accent)' }}
+        >
           Walimatul Ursy · Adat Sunda
         </p>
 
-        <h1 className="inv-display mt-2.5 text-4xl font-semibold tracking-tight text-[#1A2D25]">
-          {data.cover.groomNickname} <span className="text-[#8C6B30]">&amp;</span>{' '}
+        <h1
+          className="inv-display mt-2.5 text-4xl font-semibold tracking-tight"
+          style={{ color: 'var(--inv-ink)' }}
+        >
+          {data.cover.groomNickname} <span style={{ color: 'var(--inv-accent)' }}>&amp;</span>{' '}
           {data.cover.brideNickname}
         </h1>
 
-        <p className="mt-2 text-xs text-[#4C6258]">
+        <p className="mt-2 text-xs" style={{ color: 'var(--inv-ink-muted)' }}>
           {formatIndonesianDate(data.cover.eventDate)}
         </p>
 
-        <div className="my-5 h-[1px] w-24 bg-gradient-to-r from-transparent via-[#2F6652]/40 to-transparent" />
+        <div
+          className="my-5 h-[1px] w-24"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent, color-mix(in oklch, var(--inv-accent) 45%, transparent), transparent)',
+          }}
+        />
 
-        <p className="text-[11px] text-[#556B61]">Kahatur Bapak/Ibu/Saderek</p>
-        <p className="mt-1 text-base font-semibold text-[#182922]">{guestName}</p>
-        <p className="mt-0.5 text-[11px] text-[#5C7167]">{data.cover.venueShort}</p>
+        <p className="text-[11px]" style={{ color: 'var(--inv-ink-muted)' }}>
+          Kahatur Bapak/Ibu/Saderek
+        </p>
+        <p className="mt-1 text-base font-semibold" style={{ color: 'var(--inv-ink)' }}>
+          {guestName}
+        </p>
+        <p className="mt-0.5 text-[11px]" style={{ color: 'var(--inv-ink-muted)' }}>
+          {data.cover.venueShort}
+        </p>
 
         <button
           type="button"
           onClick={handleOpen}
-          className="mt-6 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-7 text-xs font-semibold tracking-wider uppercase text-[#FAF8F2] shadow-md transition-transform active:scale-95"
+          className="mt-6 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-7 text-xs font-semibold tracking-wider uppercase shadow-md transition-transform active:scale-95 cursor-pointer"
           style={{
-            backgroundColor: '#2F6652',
+            backgroundColor: 'var(--inv-accent)',
+            color: 'var(--inv-accent-contrast)',
           }}
         >
           <MailOpen className="h-4 w-4" aria-hidden="true" />

@@ -70,10 +70,42 @@ export function resolveThemeScrollConcept(themeId: ThemeId): ThemeScrollConcept 
   return THEME_CONCEPT_MAP[themeId] ?? 'shoji-zen';
 }
 
-export function getConceptDisplayMeta(concept: ThemeScrollConcept): {
+export function getConceptDisplayMeta(
+  concept: ThemeScrollConcept,
+  themeId?: ThemeId
+): {
   closingEyebrow: string;
   closingNote: string;
 } {
+  if (themeId === 'adat-bali-pawiwahan') {
+    return {
+      closingEyebrow: 'OM SHANTI · SUKSMA',
+      closingNote:
+        'Atas kehadiran dan doa restu Bapak/Ibu/Saudara/i pada upacara Pawiwahan kami, kami haturkan terima kasih.',
+    };
+  }
+  if (themeId === 'adat-minang-emas' || themeId === 'ranah-minang-diorama') {
+    return {
+      closingEyebrow: 'TARIMO KASIAH',
+      closingNote:
+        'Merupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberi doa restu.',
+    };
+  }
+  if (themeId === 'adat-sunda-melati') {
+    return {
+      closingEyebrow: 'HATUR NUHUN · WILUJENG',
+      closingNote:
+        'Hatur nuhun kana kasumpingan sareng pidu’a ti Bapa/Ibu/Saderek sadayana dina dinten bagja sim kuring.',
+    };
+  }
+  if (themeId === 'istana-kaca-botani') {
+    return {
+      closingEyebrow: 'BOTANICAL GRATITUDE',
+      closingNote:
+        'Suatu kehormatan besar menyambut kehadiran dan doa restu Anda di bawah naungan konservatori kami.',
+    };
+  }
+
   switch (concept) {
     case 'shoji-zen':
       return {
@@ -92,7 +124,7 @@ export function getConceptDisplayMeta(concept: ThemeScrollConcept): {
       };
     case 'candi-carving':
       return {
-        closingEyebrow: 'SUKSMA · TARIMO KASIAH',
+        closingEyebrow: 'OM SHANTI · SUKSMA',
         closingNote: 'Merupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir.',
       };
     case 'kubah-lentera':

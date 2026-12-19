@@ -47,6 +47,7 @@ import {
   resolveCloudSyncTarget,
   sanitizeVoucherLeadForCloud,
 } from './syncPolicy';
+import { isAdminEmail } from './accessControl';
 
 const SAFE_SLUG_REGEX = /^[a-z0-9-]+$/;
 const FIRESTORE_BATCH_CHUNK_SIZE = 400;
@@ -390,11 +391,14 @@ export async function syncInvitationToCloud(
     const target = resolveCloudSyncTarget(existingStatus, publish);
 
     if (target === 'create_root') {
+      const initialTier: TierId = isAdminEmail(user.email, user.emailVerified)
+        ? project.tier
+        : 'trial';
       await setDoc(ref, {
         slug,
         ownerUid: user.uid,
         status: publish ? 'published' : 'draft',
-        tier: 'trial',
+        tier: initialTier,
         themeId: sourceData.themeId,
         publishedVersion: publish ? Math.max(1, project.publishedVersion) : project.publishedVersion,
         data: cloudData,
@@ -496,6 +500,239 @@ export async function deleteCloudInvitation(rawSlug: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+/**
+ * Safely migrates a cloud-synced invitation from `oldSlug` to `newSlug`:
+ * 1. Verifies the target slug is not owned by another account.
+ * 2. Copies root document, private draft, guests, wishes, and gift confirmations to the new slug.
+ * 3. Deletes the old slug document & subcollections ONLY after the new slug is safely written.
+ */
+export async function migrateCloudInvitationSlug(
+  rawOldSlug: string,
+  updatedProject: InvitationProject
+): Promise<{
+  slug: string;
+  syncedAt: string;
+  migratedGuests: number;
+  migratedWishes: number;
+  migratedGifts: number;
+  tierResetNotice: string | null;
+}> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Silakan masuk dengan akun Google terlebih dahulu untuk memindahkan tautan Cloud.');
+  }
+
+  const oldSlug = sanitizeCloudSlug(rawOldSlug);
+  const newSlug = sanitizeCloudSlug(updatedProject.slug);
+  if (oldSlug === newSlug) {
+    return {
+      slug: newSlug,
+      syncedAt: updatedProject.cloudSyncedAt || new Date().toISOString(),
+      migratedGuests: 0,
+      migratedWishes: 0,
+      migratedGifts: 0,
+      tierResetNotice: null,
+    };
+  }
+
+  const oldRef = doc(db, 'invitations', oldSlug);
+  const newRef = doc(db, 'invitations', newSlug);
+  const isAdmin = isAdminEmail(user.email, user.emailVerified);
+
+  const newSnap = await getDoc(newRef);
+  if (newSnap.exists()) {
+    const existingOwner = newSnap.data()?.ownerUid;
+    if (existingOwner && existingOwner !== user.uid) {
+      throw new Error(
+        `Slug "${newSlug}" sudah digunakan akun lain. Pilih nama tautan lain.`
+      );
+    }
+    throw new Error(
+      `Slug "${newSlug}" sudah dipakai oleh proyek Anda yang lain. Gunakan nama tautan berbeda.`
+    );
+  }
+
+  const oldSnap = await getDoc(oldRef);
+  if (!oldSnap.exists() || oldSnap.data()?.ownerUid !== user.uid) {
+    // Old slug does not exist in cloud yet; just sync new slug cleanly
+    const synced = await syncInvitationToCloud(
+      updatedProject,
+      updatedProject.status === 'published'
+    );
+    return {
+      slug: synced.slug,
+      syncedAt: synced.syncedAt,
+      migratedGuests: 0,
+      migratedWishes: 0,
+      migratedGifts: 0,
+      tierResetNotice: null,
+    };
+  }
+
+  const oldData = oldSnap.data();
+  const isPublished = oldData.status === 'published';
+  const oldTier = (oldData.tier as TierId) || 'trial';
+  const targetTier: TierId = isAdmin ? oldTier : 'trial';
+  const tierResetNotice =
+    !isAdmin && oldTier !== 'trial'
+      ? `Tautan dipindahkan ke /u/${newSlug}. Hubungi pemilik untuk mengaktifkan ulang paket ${oldTier.toUpperCase()} pada tautan baru ini.`
+      : null;
+
+  const { cloudData: rootCloudData } = await prepareInvitationDataForCloud(
+    isPublished ? (updatedProject.publishedJson ?? updatedProject.draftJson) : updatedProject.draftJson,
+    user.uid,
+    newSlug,
+    targetTier
+  );
+
+  // 1. Create new root invitation doc
+  await setDoc(newRef, {
+    slug: newSlug,
+    ownerUid: user.uid,
+    status: isPublished ? 'published' : 'draft',
+    tier: targetTier,
+    themeId: String(oldData.themeId || updatedProject.draftJson.themeId),
+    publishedVersion: Number(oldData.publishedVersion || (isPublished ? 1 : 0)),
+    data: rootCloudData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...(isPublished ? { publishedAt: serverTimestamp() } : {}),
+  });
+
+  // 2. Copy private draft if published
+  if (isPublished) {
+    const { cloudData: draftCloudData } = await prepareInvitationDataForCloud(
+      updatedProject.draftJson,
+      user.uid,
+      newSlug,
+      targetTier
+    );
+    await upsertPrivateDraftDoc(newSlug, user.uid, updatedProject.draftJson.themeId, draftCloudData);
+  }
+
+  // 3. Copy guests subcollection in chunked batches
+  const oldGuestsSnap = await getDocs(
+    query(collection(db, 'invitations', oldSlug, 'guests'), limit(500))
+  );
+  for (let i = 0; i < oldGuestsSnap.docs.length; i += FIRESTORE_BATCH_CHUNK_SIZE) {
+    const chunk = oldGuestsSnap.docs.slice(i, i + FIRESTORE_BATCH_CHUNK_SIZE);
+    const batch = writeBatch(db);
+    chunk.forEach((docSnap) => {
+      const d = docSnap.data();
+      batch.set(doc(db, 'invitations', newSlug, 'guests', docSnap.id), {
+        name: String(d.name || 'Tamu Undangan').slice(0, 100),
+        group: String(d.group || 'Tamu').slice(0, 60),
+        phone: String(d.phone || '').slice(0, 24),
+        sent: Boolean(d.sent),
+        qrToken: String(d.qrToken || generateGuestQrToken(newSlug, String(d.name || 'Tamu'))),
+        checkedInAt: typeof d.checkedInAt === 'string' ? d.checkedInAt.slice(0, 40) : null,
+        tableLabel: typeof d.tableLabel === 'string' ? d.tableLabel.slice(0, 40) : '',
+        isVip: Boolean(d.isVip),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  }
+
+  // 4. Copy wishes & giftConfirmations (only writable when new invitation is published)
+  let migratedWishes = 0;
+  let migratedGifts = 0;
+  if (isPublished) {
+    const oldWishesSnap = await getDocs(
+      query(collection(db, 'invitations', oldSlug, 'wishes'), limit(200))
+    );
+    for (let i = 0; i < oldWishesSnap.docs.length; i += FIRESTORE_BATCH_CHUNK_SIZE) {
+      const chunk = oldWishesSnap.docs.slice(i, i + FIRESTORE_BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      chunk.forEach((docSnap) => {
+        const d = docSnap.data();
+        const payload: Record<string, unknown> = {
+          guestName: String(d.guestName || 'Tamu').slice(0, 80),
+          attendance:
+            d.attendance === 'hadir' || d.attendance === 'ragu' || d.attendance === 'tidak_hadir'
+              ? d.attendance
+              : 'hadir',
+          guestCount: Math.max(0, Math.min(10, Math.trunc(Number(d.guestCount ?? 1)))),
+          message: String(d.message || 'Selamat berbahagia').slice(0, 320),
+          hidden: false,
+          createdAt: serverTimestamp(),
+        };
+        if (
+          d.sessionChoice === 'akad' ||
+          d.sessionChoice === 'resepsi' ||
+          d.sessionChoice === 'keduanya'
+        ) {
+          payload.sessionChoice = d.sessionChoice;
+        }
+        batch.set(doc(db, 'invitations', newSlug, 'wishes', docSnap.id), payload);
+      });
+      await batch.commit();
+      migratedWishes += chunk.length;
+    }
+
+    const oldGiftsSnap = await getDocs(
+      query(collection(db, 'invitations', oldSlug, 'giftConfirmations'), limit(200))
+    );
+    for (let i = 0; i < oldGiftsSnap.docs.length; i += FIRESTORE_BATCH_CHUNK_SIZE) {
+      const chunk = oldGiftsSnap.docs.slice(i, i + FIRESTORE_BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      chunk.forEach((docSnap) => {
+        const d = docSnap.data();
+        batch.set(doc(db, 'invitations', newSlug, 'giftConfirmations', docSnap.id), {
+          senderName: String(d.senderName || 'Pengirim').slice(0, GIFT_CONFIRM_LIMITS.senderNameMax),
+          bankOrMethod: String(d.bankOrMethod || 'Transfer').slice(0, GIFT_CONFIRM_LIMITS.bankOrMethodMax),
+          amount: String(d.amount || '-').slice(0, GIFT_CONFIRM_LIMITS.amountMax),
+          message: String(d.message || '-').slice(0, GIFT_CONFIRM_LIMITS.messageMax),
+          createdAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+      migratedGifts += chunk.length;
+    }
+  }
+
+  // 5. Cleanly delete the old slug only after new slug and subcollections are committed
+  await deleteCloudInvitation(oldSlug);
+
+  return {
+    slug: newSlug,
+    syncedAt: new Date().toISOString(),
+    migratedGuests: oldGuestsSnap.size,
+    migratedWishes,
+    migratedGifts,
+    tierResetNotice,
+  };
+}
+
+/**
+ * Real-time listener for the authoritative package tier of an owner's cloud invitation.
+ * Ensures admin upgrades from the Owner Panel unlock immediately in the client's Studio.
+ */
+export function subscribeCloudInvitationTier(
+  rawSlug: string,
+  onTierChange: (tier: TierId) => void
+): () => void {
+  const slug = sanitizeCloudSlug(rawSlug);
+  return onSnapshot(
+    doc(db, 'invitations', slug),
+    (snap) => {
+      if (!snap.exists()) return;
+      const rawTier = snap.data()?.tier;
+      if (
+        rawTier === 'trial' ||
+        rawTier === 'basic' ||
+        rawTier === 'premium' ||
+        rawTier === 'exclusive'
+      ) {
+        onTierChange(rawTier);
+      }
+    },
+    () => {
+      // Ignore transient offline errors
+    }
+  );
 }
 
 /**

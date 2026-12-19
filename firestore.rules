@@ -207,7 +207,7 @@ service cloud.firestore {
           'publishedAt'
         ])
         && isValidSlug(data.slug) && data.slug == invitationId
-        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.ownerUid is string && isValidId(data.ownerUid)
         && data.status in ['draft', 'published']
         && data.tier in ['trial', 'basic', 'premium', 'exclusive']
         && data.themeId is string && data.themeId.size() >= 2 && data.themeId.size() <= 64 && data.themeId.matches('^[a-z0-9\\-]+$')
@@ -419,35 +419,45 @@ service cloud.firestore {
       allow create: if isValidSlug(invitationId)
         && isVerifiedUser()
         && isValidInvitation(incoming(), invitationId)
-        && incoming().tier == 'trial'
+        && incoming().ownerUid == request.auth.uid
+        && (incoming().tier == 'trial' || isAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && hasApprovedAccess();
       allow update: if isValidSlug(invitationId)
         && isVerifiedUser()
         && isValidInvitation(incoming(), invitationId)
-        && existing().ownerUid == request.auth.uid
         && incoming().ownerUid == existing().ownerUid
         && incoming().slug == existing().slug
-        && incoming().tier == existing().tier
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Save unpublished draft directly on draft-only invitation
+          // Action 1: Owner saves unpublished draft directly on draft-only invitation
           (
-            existing().status == 'draft'
+            existing().ownerUid == request.auth.uid
+            && incoming().tier == existing().tier
+            && existing().status == 'draft'
             && incoming().status == 'draft'
             && incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'data', 'updatedAt'])
+            && hasApprovedAccess()
           )
           ||
-          // Action 2: Explicitly publish / republish invitation snapshot (tier upgrades happen strictly server-side)
+          // Action 2: Owner explicitly publishes / republishes invitation snapshot
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'themeId', 'publishedVersion', 'publishedAt', 'data', 'updatedAt'])
+            existing().ownerUid == request.auth.uid
+            && incoming().tier == existing().tier
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'themeId', 'publishedVersion', 'publishedAt', 'data', 'updatedAt'])
             && incoming().status == 'published'
             && incoming().publishedVersion >= existing().publishedVersion
+            && hasApprovedAccess()
           )
-        )
-        && hasApprovedAccess();
+          ||
+          // Action 3: Verified owner admin upgrades or changes an invitation's package tier
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['tier', 'updatedAt'])
+          )
+        );
       allow delete: if isValidSlug(invitationId)
         && isVerifiedUser()
         && (existing().ownerUid == request.auth.uid || isAdmin());

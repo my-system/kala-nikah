@@ -935,11 +935,11 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
               </p>
 
               <h3
-                className="font-editorial text-[24px] font-medium leading-[1.12] tracking-[-0.01em] text-[#F7F3EB] sm:mt-3 sm:text-4xl lg:text-[40px]"
+                className="font-editorial text-[22px] font-semibold leading-[1.16] tracking-[-0.02em] text-[#F7F3EB] sm:mt-3 sm:text-[32px] lg:text-[36px]"
                 style={{ textWrap: 'balance' }}
               >
                 {currentAct.title}{' '}
-                <em className="font-normal italic" style={{ color: currentAct.accentHex }}>
+                <em className="font-medium italic" style={{ color: currentAct.accentHex }}>
                   {currentAct.emphasis}
                 </em>
               </h3>
@@ -1090,11 +1090,11 @@ export const ShowcaseReel: React.FC<ShowcaseReelProps> = ({
                 Pertunjukan Interaktif
               </p>
               <h2
-                className="mt-1.5 font-editorial text-[28px] font-medium leading-[1.08] text-[#111915] sm:mt-2 sm:text-5xl"
+                className="mt-1.5 font-editorial text-[26px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915] sm:mt-2 sm:text-[42px]"
                 style={{ textWrap: 'balance' }}
               >
                 Lihat langsung kualitas{' '}
-                <em className="font-normal italic text-[#0D3B2E]">undangan Anda.</em>
+                <em className="font-medium italic text-[#0D3B2E]">undangan Anda.</em>
               </h2>
             </div>
             <p className="hidden max-w-md text-sm leading-relaxed text-[#555A53] sm:block">

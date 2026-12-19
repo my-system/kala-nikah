@@ -7,6 +7,12 @@ import {
   parseFirestoreRestInvitation,
   type ParsedFirestoreRestInvitation,
 } from './ogMeta.ts';
+import {
+  emailToAccessKey,
+  isAdminEmail,
+  resolveAccessDecision,
+  type AccessRequestStatus,
+} from './accessControl.ts';
 
 export interface FirebaseClientConfig {
   projectId?: string;
@@ -92,12 +98,177 @@ export function sanitizeHexList(raw: unknown): string[] {
     .slice(0, 5);
 }
 
-export async function verifyFirebaseBearerToken(
+interface FirestoreRestDocShape {
+  fields?: Record<
+    string,
+    {
+      booleanValue?: boolean;
+      stringValue?: string;
+    }
+  >;
+}
+
+export function parseFirestoreRestAccessConfig(rawDoc: unknown): { requireApproval: boolean } {
+  if (!rawDoc || typeof rawDoc !== 'object') {
+    return { requireApproval: true };
+  }
+  const fields = (rawDoc as FirestoreRestDocShape).fields;
+  if (!fields || typeof fields !== 'object') {
+    return { requireApproval: true };
+  }
+  const reqVal = fields.requireApproval?.booleanValue;
+  return { requireApproval: typeof reqVal === 'boolean' ? reqVal : true };
+}
+
+export function parseFirestoreRestAccessRequestStatus(rawDoc: unknown): AccessRequestStatus | null {
+  if (!rawDoc || typeof rawDoc !== 'object') return null;
+  const status = (rawDoc as FirestoreRestDocShape).fields?.status?.stringValue;
+  if (status === 'pending' || status === 'approved' || status === 'rejected' || status === 'revoked') {
+    return status;
+  }
+  return null;
+}
+
+const ACCESS_CONFIG_CACHE_TTL_MS = 30_000;
+let cachedAccessConfig: { expiresAt: number; requireApproval: boolean } | null = null;
+
+function buildFirestoreRestDocUrl(
+  firebaseConfig: FirebaseClientConfig,
+  docPath: string
+): string | null {
+  if (!firebaseConfig.projectId) return null;
+  const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
+  const encodedPath = docPath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/${encodeURIComponent(databaseId)}/documents/${encodedPath}`;
+}
+
+async function fetchAccessControlRequireApproval(
+  firebaseConfig: FirebaseClientConfig
+): Promise<boolean> {
+  const now = Date.now();
+  if (cachedAccessConfig && cachedAccessConfig.expiresAt > now) {
+    return cachedAccessConfig.requireApproval;
+  }
+
+  const endpoint = buildFirestoreRestDocUrl(firebaseConfig, 'appConfig/accessControl');
+  if (!endpoint) {
+    return true;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  let requireApproval = true;
+  try {
+    const resp = await fetch(endpoint, { signal: controller.signal });
+    if (resp.ok) {
+      const json = (await resp.json()) as unknown;
+      requireApproval = parseFirestoreRestAccessConfig(json).requireApproval;
+    } else if (resp.status === 404) {
+      // Fail-closed: default locked when config doc has not been created yet
+      requireApproval = true;
+    }
+  } catch {
+    requireApproval = true;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  cachedAccessConfig = {
+    expiresAt: now + ACCESS_CONFIG_CACHE_TTL_MS,
+    requireApproval,
+  };
+  return requireApproval;
+}
+
+async function checkUserStudioApprovalViaRest(
+  uid: string,
+  email: string,
+  idToken: string,
+  firebaseConfig: FirebaseClientConfig
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const reqUrl = buildFirestoreRestDocUrl(firebaseConfig, `accessRequests/${uid}`);
+  const emailKey = emailToAccessKey(email);
+  const inviteUrl = emailKey
+    ? buildFirestoreRestDocUrl(firebaseConfig, `accessInvites/${emailKey}`)
+    : null;
+
+  if (!reqUrl) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Konfigurasi proyek database belum lengkap untuk verifikasi akses AI.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const headers = { Authorization: `Bearer ${idToken}` };
+    const [reqResp, inviteResp] = await Promise.all([
+      fetch(reqUrl, { headers, signal: controller.signal }),
+      inviteUrl ? fetch(inviteUrl, { headers, signal: controller.signal }) : Promise.resolve(null),
+    ]);
+
+    let requestStatus: AccessRequestStatus | null = null;
+    if (reqResp.ok) {
+      const json = (await reqResp.json()) as unknown;
+      requestStatus = parseFirestoreRestAccessRequestStatus(json);
+    } else if (reqResp.status !== 404) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Status persetujuan akun belum dapat diverifikasi untuk fitur AI.',
+      };
+    }
+
+    const hasEmailInvite = Boolean(inviteResp && inviteResp.ok);
+    const decision = resolveAccessDecision({
+      isSignedIn: true,
+      email,
+      emailVerified: true,
+      request: requestStatus ? { status: requestStatus } : null,
+      hasEmailInvite,
+      config: { requireApproval: true },
+    });
+
+    if (!decision.allowed) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          'Akses fitur AI terkunci. Akun Anda memerlukan persetujuan pemilik KalaNikah terlebih dahulu.',
+      };
+    }
+
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Gagal memeriksa status persetujuan akses AI. Silakan coba lagi.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function verifyStudioAiAccess(
   authHeader: string | undefined,
   firebaseConfig: FirebaseClientConfig,
   requireAuth: boolean
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  if (!requireAuth) {
+  // Always honor the owner's live Firestore Studio lock when Firebase is configured,
+  // even if a legacy REQUIRE_AI_AUTH=false environment variable is set on the host.
+  const studioLocked = firebaseConfig.projectId
+    ? await fetchAccessControlRequireApproval(firebaseConfig)
+    : false;
+
+  if (!studioLocked && !requireAuth) {
     return { ok: true };
   }
 
@@ -107,7 +278,9 @@ export async function verifyFirebaseBearerToken(
     return {
       ok: false,
       status: 401,
-      error: 'Masuk dengan akun Google terlebih dahulu untuk memakai fitur AI.',
+      error: studioLocked
+        ? 'Masuk dengan akun Google yang telah disetujui untuk memakai fitur AI.'
+        : 'Masuk dengan akun Google terlebih dahulu untuk memakai fitur AI.',
     };
   }
 
@@ -121,6 +294,8 @@ export async function verifyFirebaseBearerToken(
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
+  let uid = '';
+  let email = '';
   try {
     const resp = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(
@@ -141,17 +316,18 @@ export async function verifyFirebaseBearerToken(
       };
     }
     const payload = (await resp.json()) as {
-      users?: Array<{ emailVerified?: boolean; disabled?: boolean }>;
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean; disabled?: boolean }>;
     };
     const user = payload.users?.[0];
-    if (!user || user.disabled || user.emailVerified === false) {
+    if (!user || user.disabled || user.emailVerified !== true || !user.localId || !user.email) {
       return {
         ok: false,
         status: 403,
         error: 'Akun Google harus terverifikasi email untuk mengakses fitur AI.',
       };
     }
-    return { ok: true };
+    uid = user.localId;
+    email = user.email;
   } catch {
     return {
       ok: false,
@@ -161,7 +337,15 @@ export async function verifyFirebaseBearerToken(
   } finally {
     clearTimeout(timer);
   }
+
+  if (isAdminEmail(email, true) || !studioLocked) {
+    return { ok: true };
+  }
+
+  return checkUserStudioApprovalViaRest(uid, email, idToken, firebaseConfig);
 }
+
+export const verifyFirebaseBearerToken = verifyStudioAiAccess;
 
 interface CachedOgEntry {
   expiresAt: number;

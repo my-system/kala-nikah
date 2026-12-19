@@ -14,9 +14,12 @@
 
 @layer base {
   html {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Manrope', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
     overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
@@ -24,12 +27,14 @@
   }
 
   .tabular-nums {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 }
 
 .font-editorial {
-  font-family: 'Cormorant Garamond', 'Instrument Serif', Georgia, serif;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-variant-numeric: lining-nums proportional-nums;
+  letter-spacing: -0.02em;
 }
 
 .font-jakarta {

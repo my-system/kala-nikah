@@ -42,6 +42,7 @@ import {
   deleteCloudInvitation,
   fetchPublicInvitationBySlug,
   listOwnedCloudInvitations,
+  migrateCloudInvitationSlug,
   signInWithGoogleCloud,
   signOutFromCloud,
   submitCloudGiftConfirmation,
@@ -49,6 +50,7 @@ import {
   submitCloudWish,
   subscribeCloudGiftConfirmations,
   subscribeCloudGuests,
+  subscribeCloudInvitationTier,
   subscribeCloudWishes,
   subscribeFirebaseAuth,
   syncCloudGuestsBatch,
@@ -69,6 +71,7 @@ import {
   type AccessRequestRecord,
 } from './utils/accessControl';
 import {
+  adminUpdateInvitationTier,
   submitAccessRequest,
   subscribeAccessConfig,
   subscribeAdminAccessRequests,
@@ -253,7 +256,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let active = true;
     const unsub = subscribeFirebaseAuth((user) => {
       setFirebaseUser(user);
       setCloudAuthReady(true);
@@ -261,22 +263,6 @@ export default function App() {
         const nextSession = buildUserSessionFromFirebaseUser(user);
         setSession(nextSession);
         saveSession(nextSession);
-
-        if (user.emailVerified && autoPulledUidRef.current !== user.uid) {
-          autoPulledUidRef.current = user.uid;
-          void listOwnedCloudInvitations()
-            .then((cloudProjects) => {
-              if (!active || cloudProjects.length === 0) return;
-              setProjectsList((prev) => {
-                const merged = mergeCloudProjectsWithLocal(prev, cloudProjects);
-                saveProjectList(merged);
-                return merged;
-              });
-            })
-            .catch(() => {
-              // Keep local projects silently if offline
-            });
-        }
       } else {
         autoPulledUidRef.current = null;
         setSession(null);
@@ -284,7 +270,6 @@ export default function App() {
       }
     });
     return () => {
-      active = false;
       unsub();
     };
   }, []);
@@ -323,6 +308,58 @@ export default function App() {
     });
     return () => unsub();
   }, [cloudAuthReady, firebaseUser?.uid, firebaseUser?.email, firebaseUser?.emailVerified]);
+
+  // Auto-pull owned cloud invitations ONLY after user is verified & approved for Studio access
+  useEffect(() => {
+    if (
+      !cloudAuthReady ||
+      !isCloudSignedIn ||
+      !userAccessReady ||
+      !accessDecision.allowed ||
+      !firebaseUser
+    ) {
+      return;
+    }
+    if (autoPulledUidRef.current === firebaseUser.uid) {
+      return;
+    }
+
+    let active = true;
+    autoPulledUidRef.current = firebaseUser.uid;
+    void listOwnedCloudInvitations()
+      .then((cloudProjects) => {
+        if (!active || cloudProjects.length === 0) return;
+        setProjectsList((prev) => {
+          const merged = mergeCloudProjectsWithLocal(prev, cloudProjects);
+          saveProjectList(merged);
+          return merged;
+        });
+        setProject((prev) => {
+          const matched = cloudProjects.find((cp) => cp.slug === prev.slug);
+          if (!matched || matched.tier === prev.tier) return prev;
+          const synced: InvitationProject = {
+            ...prev,
+            tier: matched.tier,
+            cloudSyncedAt: prev.cloudSyncedAt || matched.cloudSyncedAt,
+          };
+          saveProject(synced);
+          return synced;
+        });
+      })
+      .catch(() => {
+        // Keep local projects silently if offline
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    accessDecision.allowed,
+    cloudAuthReady,
+    firebaseUser,
+    isCloudSignedIn,
+    userAccessReady,
+  ]);
 
   // Live pending access request count badge strictly for verified owner admin
   useEffect(() => {
@@ -385,17 +422,24 @@ export default function App() {
     };
   }, [publicInviteSlug]);
 
-  // Owner real-time Firestore subscriptions for wishes, gifts & reception guest check-ins
+  // Owner real-time Firestore subscriptions for wishes, gifts, reception check-ins & authoritative tier
   useEffect(() => {
-    if (!cloudAuthReady || !isCloudSignedIn || !project.cloudSyncedAt || !project.slug) {
+    if (
+      !cloudAuthReady ||
+      !isCloudSignedIn ||
+      !accessDecision.allowed ||
+      !project.cloudSyncedAt ||
+      !project.slug
+    ) {
       return;
     }
 
     const activeProjectId = project.id;
+    const activeSlug = project.slug;
     const isCloudLoadedProject = activeProjectId.startsWith('cloud-');
 
     const unsubWishes = subscribeCloudWishes(
-      project.slug,
+      activeSlug,
       true,
       (cloudItems) => {
         if (isCloudLoadedProject || cloudItems.length > 0) {
@@ -409,7 +453,7 @@ export default function App() {
     );
 
     const unsubGifts = subscribeCloudGiftConfirmations(
-      project.slug,
+      activeSlug,
       (cloudGifts) => {
         if (isCloudLoadedProject || cloudGifts.length > 0) {
           setGiftConfirmations(cloudGifts);
@@ -422,7 +466,7 @@ export default function App() {
     );
 
     const unsubGuests = subscribeCloudGuests(
-      project.slug,
+      activeSlug,
       (cloudGuests) => {
         if (isCloudLoadedProject || cloudGuests.length > 0) {
           setGuests(cloudGuests);
@@ -434,12 +478,41 @@ export default function App() {
       }
     );
 
+    const unsubTier = subscribeCloudInvitationTier(activeSlug, (authoritativeTier) => {
+      setProject((prev) => {
+        if (prev.id !== activeProjectId || prev.slug !== activeSlug || prev.tier === authoritativeTier) {
+          return prev;
+        }
+        const updated: InvitationProject = {
+          ...prev,
+          tier: authoritativeTier,
+        };
+        saveProject(updated);
+        setProjectsList((prevList) => {
+          const nextList = upsertProjectInList(prevList, updated);
+          saveProjectList(nextList);
+          return nextList;
+        });
+        notify(`Paket undangan /u/${activeSlug} kini aktif sebagai ${authoritativeTier.toUpperCase()}!`);
+        return updated;
+      });
+    });
+
     return () => {
       unsubWishes();
       unsubGifts();
       unsubGuests();
+      unsubTier();
     };
-  }, [cloudAuthReady, isCloudSignedIn, project.cloudSyncedAt, project.slug, project.id]);
+  }, [
+    accessDecision.allowed,
+    cloudAuthReady,
+    isCloudSignedIn,
+    notify,
+    project.cloudSyncedAt,
+    project.slug,
+    project.id,
+  ]);
 
   // Debounced background Cloud auto-sync for already cloud-linked invitations (quota-safe)
   useEffect(() => {
@@ -573,26 +646,12 @@ export default function App() {
       setSession(nextSession);
       checkStorage(saveSession(nextSession));
 
-      let cloudCount = 0;
-      try {
-        autoPulledUidRef.current = nextSession.uid ?? null;
-        const cloudProjects = await listOwnedCloudInvitations();
-        cloudCount = cloudProjects.length;
-        if (cloudProjects.length > 0) {
-          setProjectsList((prev) => {
-            const merged = mergeCloudProjectsWithLocal(prev, cloudProjects);
-            saveProjectList(merged);
-            return merged;
-          });
-        }
-      } catch {
-        // Ignore transient offline error on initial pull
-      }
-
+      const isOwnerOrOpen =
+        isAdminEmail(nextSession.email, true) || !accessConfig.requireApproval;
       notify(
-        cloudCount > 0
-          ? `Berhasil masuk sebagai ${nextSession.name}. ${cloudCount} undangan Cloud dimuat otomatis.`
-          : `Berhasil masuk sebagai ${nextSession.name}. Cloud Firestore siap digunakan!`
+        isOwnerOrOpen
+          ? `Berhasil masuk sebagai ${nextSession.name}. Cloud Firestore siap digunakan!`
+          : `Berhasil masuk sebagai ${nextSession.name}. Memeriksa status persetujuan akses Anda.`
       );
       return nextSession;
     } catch (err) {
@@ -726,6 +785,7 @@ export default function App() {
   };
 
   const handleSelectProject = (nextProj: InvitationProject) => {
+    lastCloudFingerprintRef.current = null;
     setProject(nextProj);
     persistProjectAndList(nextProj);
     loadScopedCollections(nextProj.id);
@@ -735,12 +795,18 @@ export default function App() {
   };
 
   const handleCreateProject = (nextProj: InvitationProject) => {
+    lastCloudFingerprintRef.current = null;
     setProject(nextProj);
     persistProjectAndList(nextProj);
     loadScopedCollections(nextProj.id);
     notify(
-      `Proyek baru "${nextProj.draftJson.cover.groomNickname} & ${nextProj.draftJson.cover.brideNickname}" berhasil dibuat!`
+      isCloudSignedIn && accessDecision.allowed
+        ? `Proyek baru "${nextProj.draftJson.cover.groomNickname} & ${nextProj.draftJson.cover.brideNickname}" dibuat & dicadangkan ke Cloud.`
+        : `Proyek baru "${nextProj.draftJson.cover.groomNickname} & ${nextProj.draftJson.cover.brideNickname}" berhasil dibuat!`
     );
+    if (isCloudSignedIn && accessDecision.allowed) {
+      void handleSyncCloudNow(false, nextProj, { silentSuccess: true });
+    }
   };
 
   const handleDuplicateProject = (source: InvitationProject) => {
@@ -749,16 +815,26 @@ export default function App() {
       ...JSON.parse(JSON.stringify(source)),
       id: `proj-${Date.now()}`,
       slug: copySlug,
+      tier: accessDecision.isAdmin ? source.tier : 'trial',
       status: 'draft',
       publishedVersion: 0,
       publishedAt: null,
       cloudSyncedAt: null,
+      ownerUid: firebaseUser?.uid ?? source.ownerUid ?? null,
       updatedAt: new Date().toISOString(),
     };
+    lastCloudFingerprintRef.current = null;
     setProject(duplicated);
     persistProjectAndList(duplicated);
     loadScopedCollections(duplicated.id);
-    notify(`Salinan undangan "${copySlug}" berhasil dibuat.`);
+    notify(
+      isCloudSignedIn && accessDecision.allowed
+        ? `Salinan undangan "${copySlug}" dibuat & dicadangkan ke Cloud.`
+        : `Salinan undangan "${copySlug}" berhasil dibuat.`
+    );
+    if (isCloudSignedIn && accessDecision.allowed) {
+      void handleSyncCloudNow(false, duplicated, { silentSuccess: true });
+    }
   };
 
   const handleDeleteProject = (projectId: string) => {
@@ -771,6 +847,7 @@ export default function App() {
     setProjectsList(next);
     saveProjectList(next);
     if (project.id === projectId && next[0]) {
+      lastCloudFingerprintRef.current = null;
       setProject(next[0]);
       saveProject(next[0]);
       loadScopedCollections(next[0].id);
@@ -811,8 +888,58 @@ export default function App() {
     }
     if (normalized === project.slug) return;
 
-    const wasSynced = Boolean(project.cloudSyncedAt);
+    const previousProject = project;
+    const wasSynced = Boolean(previousProject.cloudSyncedAt);
     lastCloudFingerprintRef.current = null;
+
+    if (wasSynced && isCloudSignedIn && accessDecision.allowed) {
+      const candidateProject: InvitationProject = {
+        ...previousProject,
+        slug: normalized,
+        updatedAt: new Date().toISOString(),
+      };
+      setCloudSyncing(true);
+      cloudSyncingRef.current = true;
+      notify(`Memindahkan tautan Cloud ke /u/${normalized}...`);
+
+      void migrateCloudInvitationSlug(previousProject.slug, candidateProject)
+        .then((res) => {
+          const migratedProject: InvitationProject = {
+            ...candidateProject,
+            slug: res.slug,
+            tier: res.tierResetNotice ? 'trial' : candidateProject.tier,
+            cloudSyncedAt: res.syncedAt,
+          };
+          lastCloudFingerprintRef.current = `${migratedProject.id}:${migratedProject.slug}:${JSON.stringify(
+            migratedProject.draftJson
+          )}`;
+          setProject(migratedProject);
+          persistProjectAndList(migratedProject);
+
+          if (res.tierResetNotice) {
+            notify(res.tierResetNotice, 'warning');
+          } else {
+            const detailParts: string[] = [];
+            if (res.migratedGuests > 0) detailParts.push(`${res.migratedGuests} tamu`);
+            if (res.migratedWishes > 0) detailParts.push(`${res.migratedWishes} ucapan`);
+            const extra = detailParts.length > 0 ? ` (${detailParts.join(', ')} ikut dipindahkan)` : '';
+            notify(`Tautan Cloud dipindahkan ke /u/${res.slug}${extra} dan tautan lama dibersihkan.`);
+          }
+        })
+        .catch((err) => {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Gagal memindahkan tautan di Cloud. Tautan lama tetap dipertahankan.';
+          notify(msg, 'warning');
+        })
+        .finally(() => {
+          setCloudSyncing(false);
+          cloudSyncingRef.current = false;
+        });
+      return;
+    }
+
     setProject((prev) => {
       const updated: InvitationProject = {
         ...prev,
@@ -826,7 +953,7 @@ export default function App() {
 
     notify(
       wasSynced
-        ? `Tautan baru /u/${normalized} diterapkan. Klik Terbitkan atau Sinkron Cloud untuk menayangkannya.`
+        ? `Tautan baru /u/${normalized} diterapkan. Masuk & klik Sinkron Cloud untuk menayangkannya.`
         : `Tautan undangan diperbarui menjadi /u/${normalized}.`
     );
   };
@@ -866,8 +993,27 @@ export default function App() {
     });
     setDomainMode('paid');
     checkStorage(saveDomainMode('paid'));
+
+    if (accessDecision.isAdmin && isCloudSignedIn && project.cloudSyncedAt && project.slug) {
+      void adminUpdateInvitationTier(project.slug, nextTier)
+        .then(() => {
+          notify(`Paket ${nextTier.toUpperCase()} berhasil diaktifkan permanen di Cloud Firestore!`);
+        })
+        .catch((err) => {
+          notify(
+            err instanceof Error
+              ? err.message
+              : 'Paket aktif lokal, namun gagal menyimpan ke Cloud Firestore.',
+            'warning'
+          );
+        });
+      return;
+    }
+
     notify(
-      `Simulasi aktivasi paket ${nextTier.toUpperCase()} (${formatRupiah(paidAmount)}) aktif secara lokal di pratinjau.`
+      accessDecision.isAdmin
+        ? `Paket ${nextTier.toUpperCase()} diterapkan. Klik Simpan/Terbitkan ke Cloud agar tersinkron.`
+        : `Pratinjau paket ${nextTier.toUpperCase()} (${formatRupiah(paidAmount)}) aktif sementara di browser. Konfirmasikan pembayaran ke pemilik agar aktif permanen di Cloud.`
     );
   };
 
@@ -1140,6 +1286,7 @@ export default function App() {
           existingSession={session}
           isCloudSignedIn={isCloudSignedIn}
           cloudAuthReady={cloudAuthReady}
+          requireApproval={accessConfig.requireApproval}
           onGoogleSignIn={handleGoogleSignIn}
           onBackToLanding={() => {
             setPublicInviteSlug('');
@@ -1166,6 +1313,7 @@ export default function App() {
           isCloudSignedIn={isCloudSignedIn}
           cloudSyncing={cloudSyncing}
           isAdmin={accessDecision.isAdmin}
+          adminContactWa={accessConfig.adminContactWa}
           pendingAccessCount={pendingAccessCount}
           onOpenAdminAccess={() => setAdminModalOpen(true)}
           onGoogleSignIn={handleGoogleSignIn}
@@ -1215,7 +1363,7 @@ export default function App() {
             setPublicInviteSlug('');
             setRoute(accessDecision.allowed ? 'editor' : 'landing');
           }}
-          onOpenVoucherModal={(themeId) => setVoucherModalTheme(themeId)}
+          onOpenVoucherModal={(themeId) => handleStartOnboarding(themeId)}
         />
       );
     }
@@ -1257,6 +1405,21 @@ export default function App() {
             config={accessConfig}
             onClose={() => setAdminModalOpen(false)}
             onNotify={(msg) => notify(msg)}
+            onInvitationTierUpdated={(updatedSlug, nextTier) => {
+              setProjectsList((prevList) => {
+                const nextList = prevList.map((p) =>
+                  p.slug === updatedSlug ? { ...p, tier: nextTier } : p
+                );
+                saveProjectList(nextList);
+                return nextList;
+              });
+              setProject((prev) => {
+                if (prev.slug !== updatedSlug) return prev;
+                const updated: InvitationProject = { ...prev, tier: nextTier };
+                saveProject(updated);
+                return updated;
+              });
+            }}
           />
         </Suspense>
       )}

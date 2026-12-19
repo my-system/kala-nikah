@@ -99,7 +99,7 @@ export function ThemeCornerOrnament({ theme, className = '' }: CornerProps) {
     );
   }
 
-  if (theme.id === 'adat-minang-emas') {
+  if (theme.id === 'adat-minang-emas' || theme.id === 'ranah-minang-diorama') {
     return (
       <svg viewBox="0 0 80 80" fill="none" aria-hidden="true" className={className}>
         <path
@@ -432,7 +432,11 @@ export function ThemeCornerFrame({
 }
 
 function ThemeSectionDividerSvg({ theme }: { theme: ThemeManifest }) {
-  if (theme.id === 'keraton-jawa-25d' || theme.id === 'adat-minang-emas') {
+  if (
+    theme.id === 'keraton-jawa-25d' ||
+    theme.id === 'adat-minang-emas' ||
+    theme.id === 'ranah-minang-diorama'
+  ) {
     return (
       <svg
         viewBox="0 0 220 26"
@@ -625,6 +629,24 @@ function ThemeSectionDividerSvg({ theme }: { theme: ThemeManifest }) {
         <line x1="110" y1="4" x2="110" y2="20" stroke="currentColor" strokeWidth="0.8" strokeOpacity="0.65" />
         <circle cx="88" cy="16" r="1.6" fill="currentColor" fillOpacity="0.8" />
         <circle cx="132" cy="16" r="1.6" fill="currentColor" fillOpacity="0.8" />
+      </svg>
+    );
+  }
+
+  if (theme.id === 'layar-kisah-cinema') {
+    return (
+      <svg
+        viewBox="0 0 220 20"
+        fill="none"
+        aria-hidden="true"
+        className="mx-auto my-3 h-4 w-48 text-[var(--inv-accent)]"
+      >
+        <line x1="6" y1="10" x2="80" y2="10" stroke="currentColor" strokeWidth="0.85" strokeOpacity="0.42" />
+        <rect x="86" y="4" width="48" height="12" rx="1.5" stroke="currentColor" strokeWidth="0.95" strokeOpacity="0.72" />
+        <rect x="91" y="6.5" width="4" height="7" fill="currentColor" fillOpacity="0.45" />
+        <rect x="108" y="6.5" width="4" height="7" fill="currentColor" fillOpacity="0.8" />
+        <rect x="125" y="6.5" width="4" height="7" fill="currentColor" fillOpacity="0.45" />
+        <line x1="140" y1="10" x2="214" y2="10" stroke="currentColor" strokeWidth="0.85" strokeOpacity="0.42" />
       </svg>
     );
   }

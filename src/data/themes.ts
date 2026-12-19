@@ -18,6 +18,10 @@ export const ASSET_IMAGES = {
   coverIstanaKaca: '/src/assets/images/istana_kaca_couple_1797514961870.jpg',
   istanaKacaConservatory: '/src/assets/images/istana_kaca_conservatory_1797514962381.jpg',
   istanaKacaGallery: '/src/assets/images/istana_kaca_gallery_1797514964507.jpg',
+  coverSunda: '/src/assets/images/wedding_cover_sunda_1797663964674.jpg',
+  coverBali: '/src/assets/images/wedding_cover_bali_1797663966378.jpg',
+  coverMonokrom: '/src/assets/images/wedding_cover_monokrom_1797663967176.jpg',
+  coverCinema: '/src/assets/images/wedding_cover_cinema_1797663964849.jpg',
 } as const;
 
 export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
@@ -52,9 +56,9 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     name: 'Keraton Jawa 2.5D',
     shortName: 'Keraton 2.5D',
     category: 'adat',
-    tagline: 'Cokelat Sogan · Emas Antik · Gerbang 2.5D',
+    tagline: 'Klasik Ringan · Batik Parang · Sogan Emas',
     description:
-      'Nuansa agung pendopo Jawa dengan motif batik parang halus, bingkai gunungan, debu emas lembut, dan efek gerbang 2.5D berlapis.',
+      'Versi klasik yang ringan & cepat dibuka: nuansa agung pendopo Jawa dengan motif batik parang halus, bingkai gunungan, dan aksen emas antik tanpa animasi gerbang berat.',
     motionProfile: 'gate-open',
     cinematicProfile: 'none',
     archShape: 'gunungan-arch',
@@ -130,9 +134,9 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     name: 'Adat Minang Songket',
     shortName: 'Adat Minang',
     category: 'adat',
-    tagline: 'Merah Marun · Tenun Songket · Gonjong Emas',
+    tagline: 'Klasik Ringan · Tenun Songket · Gonjong Emas',
     description:
-      'Terinspirasi dari kemegahan Rumah Gadang dan tenun songket Pandai Sikek dengan bingkai gonjong serta aksen emas antik yang berwibawa.',
+      'Versi klasik elegan bergaya tenun songket Pandai Sikek dengan bingkai gonjong tegas dan kanvas gelap berwibawa—ringan untuk semua perangkat tanpa panggung diorama.',
     motionProfile: 'gate-open',
     cinematicProfile: 'none',
     archShape: 'gonjong-arch',
@@ -197,7 +201,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'melati-siger',
     defaultFontPairId: 'syari-serif',
     defaultMusicTrackId: 'kecapi-sunda',
-    previewImage: ASSET_IMAGES.coverFloral,
+    previewImage: ASSET_IMAGES.coverSunda,
     palettes: [
       { id: 'melati-siger', name: 'Melati & Siger', swatches: ['#F8F6EE', '#2F6652', '#1C3028'] },
       { id: 'priangan-zamrud', name: 'Priangan Zamrud', swatches: ['#F6F3E8', '#8C6B30', '#1E342A'] },
@@ -224,7 +228,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'pura-terakota',
     defaultFontPairId: 'keraton-classic',
     defaultMusicTrackId: 'rindik-bali',
-    previewImage: ASSET_IMAGES.coverKeraton,
+    previewImage: ASSET_IMAGES.coverBali,
     palettes: [
       { id: 'pura-terakota', name: 'Pura & Terakota', swatches: ['#261916', '#D8A855', '#F7EFE2'] },
       { id: 'ubud-senja', name: 'Ubud Senja', swatches: ['#F7EFE6', '#9A4832', '#2D1D18'] },
@@ -250,7 +254,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'noir-editorial',
     defaultFontPairId: 'editorial-serif',
     defaultMusicTrackId: 'piano-senja',
-    previewImage: ASSET_IMAGES.coverJapandi,
+    previewImage: ASSET_IMAGES.coverMonokrom,
     palettes: [
       { id: 'noir-editorial', name: 'Noir Editorial', swatches: ['#141414', '#E5E2DC', '#F5F4F0'] },
       { id: 'paper-ink', name: 'Paper & Ink', swatches: ['#FAF9F6', '#1B1B1B', '#141414'] },
@@ -264,9 +268,9 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     shortName: 'Pendopo Cahaya',
     category: 'royal',
     badge: 'Cinematic 2.5D',
-    tagline: 'Gerbang Pendopo 3D · Siluet Gunungan · Kilau Sampanye',
+    tagline: 'Panggung 2.5D · Gerbang Kayu 3D · Cahaya Sampanye',
     description:
-      'Panggung pembuka sinematik dengan gerbang kayu ukir 3D berputar, kilau cahaya sampanye, foto zoom Ken Burns, serta kartu kaca gelap hangat berlapis.',
+      'Edisi panggung sinematik Jawa 2.5D dengan gerbang kayu ukir 3D berputar, kilau cahaya sampanye, foto zoom Ken Burns, serta kartu kaca gelap hangat berlapis.',
     motionProfile: 'gate-open',
     cinematicProfile: 'royal-gate',
     archShape: 'gunungan-arch',
@@ -306,7 +310,7 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     defaultPaletteId: 'film-charcoal',
     defaultFontPairId: 'editorial-serif',
     defaultMusicTrackId: 'piano-senja',
-    previewImage: ASSET_IMAGES.coverJapandi,
+    previewImage: ASSET_IMAGES.coverCinema,
     palettes: [
       { id: 'film-charcoal', name: 'Film Charcoal', swatches: ['#121110', '#D4C7B4', '#F5F2EB'] },
       { id: 'silver-noir', name: 'Silver Gelatin', swatches: ['#111214', '#D0D0D6', '#F4F4F5'] },
@@ -320,9 +324,9 @@ export const THEME_MANIFESTS: Record<ThemeId, ThemeManifest> = {
     shortName: 'Ranah Minang',
     category: 'adat',
     badge: 'Diorama 2.5D',
-    tagline: 'Toile Marun · Tirai Kanopi 2.5D · Kupu-kupu & Rumah Gadang',
+    tagline: 'Diorama 2.5D · Tirai Kanopi · Rumah Gadang Toile',
     description:
-      'Panggung diorama 2.5D berlapis bergaya ilustrasi toile marun klasik: tirai pepohonan membelah, Rumah Gadang terangkat megah, kupu-kupu berterbangan, dan kartu arch emas di atas foto parallax.',
+      'Edisi diorama sinematik Minang 2.5D bergaya ilustrasi toile klasik: tirai pepohonan membelah, Rumah Gadang terangkat megah, kupu-kupu berterbangan, dan kartu arch emas di atas foto parallax.',
     motionProfile: 'gate-open',
     cinematicProfile: 'minang-diorama',
     archShape: 'gonjong-arch',

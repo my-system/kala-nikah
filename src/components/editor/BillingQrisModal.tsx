@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, QrCode, ShieldCheck, Tag, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, MessageCircle, QrCode, ShieldCheck, Tag, X } from 'lucide-react';
 import type { TierId, VoucherLead } from '../../types/invitation';
 import { PRICING_PLANS } from '../../data/themes';
 import { formatRupiah } from '../../utils/colorMatcher';
@@ -8,6 +8,9 @@ import { useModalA11y } from '../../hooks/useModalA11y';
 interface BillingQrisModalProps {
   open: boolean;
   currentTier: TierId;
+  projectSlug: string;
+  isAdmin?: boolean;
+  adminContactWa?: string;
   voucherLead: VoucherLead | null;
   onClose: () => void;
   onPaymentSuccess: (nextTier: TierId, paidAmount: number) => void;
@@ -15,9 +18,29 @@ interface BillingQrisModalProps {
 
 const PAID_PLANS = PRICING_PLANS.filter((p) => p.id !== 'trial');
 
+function buildPaymentWaUrl(
+  adminContactWa: string,
+  slug: string,
+  planName: string,
+  finalAmount: number,
+  voucherApplied: boolean
+): string | null {
+  const digits = adminContactWa.replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  const voucherNote = voucherApplied ? ' (Voucher KALANIKAH20)' : '';
+  const message = `Halo admin KalaNikah, saya ingin mengaktifkan paket *${planName}*${voucherNote} sebesar *${formatRupiah(
+    finalAmount
+  )}* untuk undangan */u/${slug}*. Berikut konfirmasi pembayaran QRIS saya.`;
+  return `https://wa.me/${intl}?text=${encodeURIComponent(message)}`;
+}
+
 export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
   open,
   currentTier,
+  projectSlug,
+  isAdmin = false,
+  adminContactWa = '',
   voucherLead,
   onClose,
   onPaymentSuccess,
@@ -31,11 +54,13 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
     voucherLead ? `Voucher ${voucherLead.code} (Diskon 20%) aktif otomatis.` : null
   );
   const [processing, setProcessing] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   useModalA11y(open, onClose);
 
   useEffect(() => {
     if (!open) return;
+    setCopiedSummary(false);
     if (voucherLead) {
       setVoucherInput(voucherLead.code);
       setVoucherApplied(true);
@@ -49,6 +74,13 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
     PAID_PLANS.find((p) => p.id === selectedTier) || PAID_PLANS[1];
   const discountAmount = voucherApplied ? Math.round(activePlan.priceAmount * 0.2) : 0;
   const finalAmount = Math.max(0, activePlan.priceAmount - discountAmount);
+  const waConfirmUrl = buildPaymentWaUrl(
+    adminContactWa,
+    projectSlug,
+    activePlan.name,
+    finalAmount,
+    voucherApplied
+  );
 
   const handleApplyVoucher = () => {
     const code = voucherInput.trim().toUpperCase();
@@ -61,13 +93,25 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
     }
   };
 
-  const handleSimulatePayment = () => {
+  const handleActivateTier = () => {
     setProcessing(true);
     window.setTimeout(() => {
       setProcessing(false);
       onPaymentSuccess(selectedTier, finalAmount);
       onClose();
-    }, 550);
+    }, 350);
+  };
+
+  const handleCopyInvoiceDetails = async () => {
+    const text = `Konfirmasi Paket KalaNikah\nUndangan: /u/${projectSlug}\nPaket: ${activePlan.name}\nTotal: ${formatRupiah(
+      finalAmount
+    )}${voucherApplied ? ' (Voucher KALANIKAH20)' : ''}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+    } catch {
+      setCopiedSummary(false);
+    }
   };
 
   return (
@@ -92,7 +136,7 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
                 Aktivasi Paket &amp; Pembayaran QRIS
               </h2>
               <p className="truncate text-[11px] text-neutral-500">
-                Sekali bayar · Aktif otomatis di domain kalanikah.id
+                Undangan /{projectSlug} · Sekali bayar aktif di Cloud
               </p>
             </div>
           </div>
@@ -227,8 +271,9 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
                 <p className="flex items-start gap-1.5 pt-1 text-[11px] leading-relaxed text-neutral-500">
                   <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-800" aria-hidden="true" />
                   <span>
-                    Mendukung BCA, Mandiri, GoPay, OVO, DANA, dan ShopeePay. Mode prototipe aktif
-                    instan tanpa biaya nyata.
+                    {isAdmin
+                      ? 'Mode Pemilik: aktivasi langsung memperbarui paket permanen di Cloud Firestore.'
+                      : 'Setelah membayar, konfirmasikan ke pemilik KalaNikah agar paket aktif permanen di Cloud dan otomatis terbuka di Studio Anda.'}
                   </span>
                 </p>
               </div>
@@ -237,20 +282,69 @@ export const BillingQrisModal: React.FC<BillingQrisModalProps> = ({
         </div>
 
         {/* Footer CTA */}
-        <div className="border-t border-neutral-200 px-5 py-3.5">
-          <button
-            type="button"
-            disabled={processing}
-            onClick={handleSimulatePayment}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60"
-          >
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {processing
-                ? 'Memverifikasi pembayaran QRIS...'
-                : `Simulasikan Pembayaran QRIS Berhasil (${formatRupiah(finalAmount)})`}
-            </span>
-          </button>
+        <div className="space-y-2 border-t border-neutral-200 px-5 py-3.5">
+          {isAdmin ? (
+            <button
+              type="button"
+              disabled={processing}
+              onClick={handleActivateTier}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60"
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {processing
+                  ? 'Menyimpan paket ke Cloud...'
+                  : `Aktifkan Paket ${activePlan.name} Permanen di Cloud`}
+              </span>
+            </button>
+          ) : (
+            <>
+              {waConfirmUrl ? (
+                <a
+                  href={waConfirmUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    Konfirmasi Pembayaran via WhatsApp ({formatRupiah(finalAmount)})
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyInvoiceDetails()}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-900 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                >
+                  {copiedSummary ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedSummary
+                      ? 'Detail Tagihan Disalin — Kirim ke Pemilik KalaNikah'
+                      : `Salin Detail Konfirmasi Paket (${formatRupiah(finalAmount)})`}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={processing}
+                onClick={handleActivateTier}
+                className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-[11px] font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" />
+                <span>
+                  {processing
+                    ? 'Membuka pratinjau paket...'
+                    : `Coba Pratinjau Fitur ${activePlan.name} (Sementara di Browser)`}
+                </span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

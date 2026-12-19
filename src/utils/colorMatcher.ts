@@ -269,31 +269,134 @@ export function matchThemeLocallyFromColors(swatches: string[]): ThemeMatchResul
   const avgS = parsed.reduce((acc, c) => acc + c.hsl.s, 0) / parsed.length;
 
   const hasGreen = parsed.some((c) => c.hsl.h >= 75 && c.hsl.h <= 175 && c.hsl.s > 0.16);
+  const hasDeepTealEmerald = parsed.some(
+    (c) => c.hsl.h >= 145 && c.hsl.h <= 205 && c.hsl.s > 0.18 && c.hsl.l < 0.42
+  );
   const hasWarmBrownGold = parsed.some(
     (c) => c.hsl.h >= 20 && c.hsl.h <= 55 && c.hsl.s > 0.22 && c.hsl.l < 0.65
   );
-  const hasDeepRedMaroon = parsed.some(
-    (c) => (c.hsl.h <= 18 || c.hsl.h >= 335) && c.hsl.s > 0.28 && c.hsl.l < 0.52
+  const hasTerracottaGold = parsed.some(
+    (c) => c.hsl.h >= 12 && c.hsl.h <= 32 && c.hsl.s > 0.34 && c.hsl.l >= 0.3 && c.hsl.l <= 0.62
   );
+  const hasDeepRedMaroon = parsed.some(
+    (c) => (c.hsl.h <= 10 || c.hsl.h >= 340) && c.hsl.s > 0.28 && c.hsl.l < 0.52
+  );
+  const isMonochrome = avgS < 0.12;
   const isVeryDarkFormal = avgL < 0.34;
+  const isBrightIvory = avgL > 0.68;
+
+  if (isMonochrome) {
+    return {
+      detectedVibe: isVeryDarkFormal
+        ? 'Editorial Noir & Potret Sinema 35mm'
+        : 'Galeri Monokrom & Tipografi Majalah',
+      summary:
+        'Komposisi warna hitam-putih atau netral kontras tinggi sangat menonjol dengan bingkai editorial presisi dan rasa film 35mm.',
+      recommendations: isVeryDarkFormal
+        ? [
+            {
+              themeId: 'layar-kisah-cinema',
+              reason: 'Letterbox film 35mm dan grain halus mengangkat mood dramatis foto gelap Anda.',
+              score: 97,
+            },
+            {
+              themeId: 'editorial-monokrom',
+              reason: 'Tipografi majalah mode dan garis presisi menjaga potret tetap ikonis.',
+              score: 91,
+            },
+          ]
+        : [
+            {
+              themeId: 'editorial-monokrom',
+              reason: 'Kanvas kertas editorial dan garis galeri menonjolkan kontras monokrom yang bersih.',
+              score: 96,
+            },
+            {
+              themeId: 'layar-kisah-cinema',
+              reason: 'Alternatif sinematik bergaya film pendek dengan contact sheet geser jempol.',
+              score: 89,
+            },
+          ],
+      customPalette: buildWcagPaletteFromSwatches(swatches, 'Monokrom Galeri Foto', isVeryDarkFormal),
+      source: 'local',
+    };
+  }
 
   if (hasDeepRedMaroon) {
+    const preferDiorama = avgL >= 0.45;
     return {
       detectedVibe: 'Adat Minang & Busana Songket Mewah',
       summary: 'Dominasi merah marun dan aksen hangat berpadu serasi dengan ornamen tenun songket dan emas.',
+      recommendations: preferDiorama
+        ? [
+            {
+              themeId: 'ranah-minang-diorama',
+              reason: 'Panggung diorama 2.5D Rumah Gadang dengan ilustrasi toile marun selaras dengan tone terang-hangat foto Anda.',
+              score: 97,
+            },
+            {
+              themeId: 'adat-minang-emas',
+              reason: 'Versi klasik ringan dengan motif songket dan bingkai gonjong emas.',
+              score: 90,
+            },
+          ]
+        : [
+            {
+              themeId: 'adat-minang-emas',
+              reason: 'Motif songket dan bingkai gonjong mengangkat wibawa warna marun & emas dari foto Anda.',
+              score: 96,
+            },
+            {
+              themeId: 'ranah-minang-diorama',
+              reason: 'Versi diorama 2.5D dengan tirai kanopi dan Rumah Gadang yang lebih sinematik.',
+              score: 91,
+            },
+          ],
+      customPalette: buildWcagPaletteFromSwatches(swatches, 'Harmoni Songket Foto', !preferDiorama),
+      source: 'local',
+    };
+  }
+
+  if (hasDeepTealEmerald && avgL < 0.48) {
+    return {
+      detectedVibe: 'Konservatori Kaca & Zamrud Malam',
+      summary:
+        'Rona hijau zamrud dan teal dalam berpadu magis dengan cahaya hangat dan arsitektur rumah kaca 2.5D.',
       recommendations: [
         {
-          themeId: 'adat-minang-emas',
-          reason: 'Motif songket dan bingkai gonjong mengangkat wibawa warna marun & emas dari foto Anda.',
+          themeId: 'istana-kaca-botani',
+          reason: 'Pintu kaca besi tempa 3D dan sunbeam emas memeluk palet zamrud gelap Anda dengan sempurna.',
+          score: 97,
+        },
+        {
+          themeId: 'pendopo-cahaya-cinematic',
+          reason: 'Alternatif gelap obsidian-zamrud dengan gerbang pendopo 3D dan kilau sampanye.',
+          score: 90,
+        },
+      ],
+      customPalette: buildWcagPaletteFromSwatches(swatches, 'Konservatori Zamrud Foto', true),
+      source: 'local',
+    };
+  }
+
+  if (hasTerracottaGold && !hasGreen && avgL >= 0.36 && avgL < 0.62) {
+    return {
+      detectedVibe: 'Pura Senja & Prada Emas Bali',
+      summary:
+        'Aksen terakota hangat dan keemasan memancarkan atmosfer sakral khas Pawiwahan Bali di waktu senja.',
+      recommendations: [
+        {
+          themeId: 'adat-bali-pawiwahan',
+          reason: 'Gerbang Candi Bentar 2.5D dan ukiran Patra Bali prada emas selaras dengan rona terakota foto.',
           score: 96,
         },
         {
-          themeId: 'exclusive-3d-royal',
-          reason: 'Alternatif elegan bergaya ballroom 3D dengan aksen logam keemasan.',
+          themeId: 'pendopo-cahaya-cinematic',
+          reason: 'Alternatif sinematik hangat dengan cahaya sampanye dan gerbang kayu 3D.',
           score: 88,
         },
       ],
-      customPalette: buildWcagPaletteFromSwatches(swatches, 'Harmoni Songket Foto', true),
+      customPalette: buildWcagPaletteFromSwatches(swatches, 'Senja Pura Foto', avgL < 0.46),
       source: 'local',
     };
   }
@@ -309,9 +412,9 @@ export function matchThemeLocallyFromColors(swatches: string[]): ThemeMatchResul
           score: 96,
         },
         {
-          themeId: 'exclusive-3d-royal',
-          reason: 'Cocok bila menginginkan efek gerbang 3D royal dengan sentuhan champagne.',
-          score: 89,
+          themeId: 'pendopo-cahaya-cinematic',
+          reason: 'Edisi sinematik 2.5D dengan gerbang kayu pendopo 3D dan kilau cahaya sampanye.',
+          score: 92,
         },
       ],
       customPalette: buildWcagPaletteFromSwatches(swatches, 'Sogan Hangat Foto', true),
@@ -319,10 +422,32 @@ export function matchThemeLocallyFromColors(swatches: string[]): ThemeMatchResul
     };
   }
 
+  if (hasGreen && isBrightIvory && avgS <= 0.28) {
+    return {
+      detectedVibe: 'Kebaya Putih Melati & Priangan Lembut',
+      summary:
+        'Perpaduan putih gading cerah dan hijau dedaunan lembut terasa anggun untuk nuansa adat Sunda maupun kebun tropis.',
+      recommendations: [
+        {
+          themeId: 'adat-sunda-melati',
+          reason: 'Tirai ronce melati 2.5D dan mahkota Siger melengkapi kesan suci busana putih & hijau lembut.',
+          score: 96,
+        },
+        {
+          themeId: 'islami-syari',
+          reason: 'Nuansa zamrud dan pasir hangat cocok bila ingin tampil lebih syar’i dan teduh.',
+          score: 88,
+        },
+      ],
+      customPalette: buildWcagPaletteFromSwatches(swatches, 'Melati Priangan Foto', false),
+      source: 'local',
+    };
+  }
+
   if (hasGreen && avgS > 0.2) {
     return {
       detectedVibe: 'Outdoor Garden & Botani Tropis',
-      summary: 'Rona dedaunan hijau alami dan cahaya lembut terasa segar untuk resepsi kebun maupun akad Islami.',
+      summary: 'Rona dedaunan hijau alami dan cahaya lembut terasa segar untuk resepsi kebun maupun konservatori.',
       recommendations: [
         {
           themeId: 'floral-garden-25d',
@@ -330,9 +455,9 @@ export function matchThemeLocallyFromColors(swatches: string[]): ThemeMatchResul
           score: 95,
         },
         {
-          themeId: 'islami-syari',
-          reason: 'Nuansa zamrud dan pasir hangat cocok bila ingin tampil lebih syar’i dan teduh.',
-          score: 87,
+          themeId: 'istana-kaca-botani',
+          reason: 'Pilihan rumah kaca 2.5D yang lebih megah dengan anggrek dan bias cahaya emas.',
+          score: 89,
         },
       ],
       customPalette: buildWcagPaletteFromSwatches(swatches, 'Harmoni Taman Foto', false),
@@ -351,9 +476,9 @@ export function matchThemeLocallyFromColors(swatches: string[]): ThemeMatchResul
           score: 95,
         },
         {
-          themeId: 'keraton-jawa-25d',
-          reason: 'Pilihan hangat bernuansa heritage dengan gerbang 2.5D berlapis.',
-          score: 86,
+          themeId: 'layar-kisah-cinema',
+          reason: 'Alternatif sinematik gelap bergaya film 35mm yang hangat dan modern.',
+          score: 89,
         },
       ],
       customPalette: buildWcagPaletteFromSwatches(swatches, 'Malam Royal Foto', true),
@@ -371,8 +496,8 @@ export function matchThemeLocallyFromColors(swatches: string[]): ThemeMatchResul
         score: 96,
       },
       {
-        themeId: 'floral-garden-25d',
-        reason: 'Menambahkan sentuhan romantis halus tanpa menutupi kelembutan tone foto.',
+        themeId: 'adat-sunda-melati',
+        reason: 'Memberikan sentuhan adat lembut dengan tirai melati tanpa menghilangkan ketenangan tone gading.',
         score: 88,
       },
     ],

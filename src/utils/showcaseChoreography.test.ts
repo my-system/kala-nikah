@@ -26,7 +26,12 @@ test('SHOWCASE_ACTS defines 5 distinct acts referencing valid registered KalaNik
     }
     assert.ok(act.durationMs >= 4000 && act.durationMs <= 12000);
     assert.equal(act.metaHighlights.length, 3);
+    assert.ok(!act.title.includes('12 karakter'), 'stale 12-theme count found in showcase title');
   }
+  assert.ok(
+    SHOWCASE_ACTS.some((a) => a.featuredThemeId === 'istana-kaca-botani'),
+    'expected istana-kaca-botani to be spotlighted in SHOWCASE_ACTS'
+  );
 });
 
 test('stepShowcaseAct wraps cleanly forward and backward across act boundaries', () => {

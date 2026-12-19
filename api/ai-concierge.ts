@@ -12,7 +12,7 @@ interface VercelReq extends IncomingMessage {
 
 const FIREBASE_CONFIG = loadFirebaseConfig();
 const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-const REQUIRE_AI_AUTH = process.env.REQUIRE_AI_AUTH === 'true';
+const REQUIRE_AI_AUTH = process.env.REQUIRE_AI_AUTH !== 'false';
 
 async function readJsonBody(req: VercelReq): Promise<Record<string, unknown>> {
   if (req.body && typeof req.body === 'object') {

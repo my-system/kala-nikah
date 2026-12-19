@@ -60,8 +60,8 @@ const STUDIO_EDITOR_BLOCKS = [
   'RSVP & Amplop Digital',
 ];
 
-const SERIF_FONT = '"Cormorant Garamond", "Instrument Serif", Georgia, serif';
-const SANS_FONT = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+const SERIF_FONT = '"Playfair Display", Georgia, serif';
+const SANS_FONT = '"Manrope", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
 const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const ACT_BG_COLORS: Record<ShowcaseActConfig['id'], [string, string, string]> = {

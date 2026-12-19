@@ -209,6 +209,31 @@ test('mergeCloudProjectsWithLocal deduplicates matching slugs and keeps newest s
   assert.equal(merged[1].id, 'proj-local-1');
 });
 
+test('mergeCloudProjectsWithLocal keeps server-side cloud tier authoritative even when local edit is newer', () => {
+  const localNewer = {
+    ...createDefaultProject(),
+    id: 'proj-local-2',
+    slug: 'bagas-nadin',
+    tier: 'trial' as const,
+    updatedAt: '2026-12-10T10:00:00.000Z',
+    cloudSyncedAt: '2026-12-05T10:00:00.000Z',
+  };
+  const cloudUpgraded = {
+    ...createDefaultProject(),
+    id: 'cloud-bagas-nadin',
+    slug: 'bagas-nadin',
+    tier: 'exclusive' as const,
+    ownerUid: 'uid-123',
+    updatedAt: '2026-12-08T10:00:00.000Z',
+    cloudSyncedAt: '2026-12-08T10:00:00.000Z',
+  };
+
+  const merged = mergeCloudProjectsWithLocal([localNewer], [cloudUpgraded]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].tier, 'exclusive');
+  assert.equal(merged[0].updatedAt, '2026-12-10T10:00:00.000Z');
+});
+
 test('sanitizeVoucherLeadForCloud enforces blueprint constraints for email and WhatsApp leads', () => {
   const emailLead = sanitizeVoucherLeadForCloud({
     contact: '  nadin@example.com  ',

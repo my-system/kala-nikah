@@ -22,6 +22,7 @@ const ALL_THEME_IDS: ThemeId[] = [
   'pendopo-cahaya-cinematic',
   'layar-kisah-cinema',
   'ranah-minang-diorama',
+  'istana-kaca-botani',
 ];
 
 const ALL_ROLES: ScrollObjectRole[] = [
@@ -57,6 +58,26 @@ test('every theme resolves to a curated scroll concept across 8 distinct concept
   assert.equal(resolveThemeScrollConcept('editorial-monokrom'), 'editorial-shutter');
   assert.equal(resolveThemeScrollConcept('exclusive-3d-royal'), 'ballroom-prism');
   assert.equal(resolveThemeScrollConcept('ranah-minang-diorama'), 'minang-diorama');
+  assert.equal(resolveThemeScrollConcept('istana-kaca-botani'), 'ballroom-prism');
+});
+
+test('getConceptDisplayMeta returns culturally authentic closing copy per themeId', () => {
+  assert.equal(
+    getConceptDisplayMeta('candi-carving', 'adat-bali-pawiwahan').closingEyebrow,
+    'OM SHANTI · SUKSMA'
+  );
+  assert.equal(
+    getConceptDisplayMeta('candi-carving', 'adat-minang-emas').closingEyebrow,
+    'TARIMO KASIAH'
+  );
+  assert.equal(
+    getConceptDisplayMeta('floral-breeze', 'adat-sunda-melati').closingEyebrow,
+    'HATUR NUHUN · WILUJENG'
+  );
+  assert.equal(
+    getConceptDisplayMeta('ballroom-prism', 'istana-kaca-botani').closingEyebrow,
+    'BOTANICAL GRATITUDE'
+  );
 });
 
 test('each of the 7 non-minang scroll concepts has a genuinely distinct photo/card motion signature', () => {

@@ -43,6 +43,24 @@ test('matchThemeLocallyFromColors returns 2 distinct culturally aligned themes',
 
   const garden = matchThemeLocallyFromColors(['#4D7C5B', '#E9EFE6', '#94B38E', '#F7F5F0', '#2E4F38']);
   assert.equal(garden.recommendations[0].themeId, 'floral-garden-25d');
+
+  const glasshouse = matchThemeLocallyFromColors(['#0E2B2A', '#1B4947', '#D6B97C', '#143230', '#E8DEC7']);
+  assert.equal(glasshouse.recommendations[0].themeId, 'istana-kaca-botani');
+
+  const cinemaDark = matchThemeLocallyFromColors(['#121212', '#262626', '#444444', '#8A8A8A', '#1B1B1B']);
+  assert.equal(cinemaDark.recommendations[0].themeId, 'layar-kisah-cinema');
+
+  const monokromLight = matchThemeLocallyFromColors(['#F4F4F4', '#E2E2E2', '#9A9A9A', '#333333', '#FAFAFA']);
+  assert.equal(monokromLight.recommendations[0].themeId, 'editorial-monokrom');
+
+  const sundaIvory = matchThemeLocallyFromColors(['#FAF8F2', '#F3F0E6', '#7F9E86', '#EFECE2', '#D8E3D8']);
+  assert.equal(sundaIvory.recommendations[0].themeId, 'adat-sunda-melati');
+
+  const baliTerracotta = matchThemeLocallyFromColors(['#A64B2A', '#D9A75A', '#5E2B1C', '#F2E5D5', '#C26B41']);
+  assert.equal(baliTerracotta.recommendations[0].themeId, 'adat-bali-pawiwahan');
+
+  const minangDiorama = matchThemeLocallyFromColors(['#7A1A22', '#F5EADA', '#E8D5BC', '#FFFBF4', '#A0323B']);
+  assert.equal(minangDiorama.recommendations[0].themeId, 'ranah-minang-diorama');
 });
 
 test('calculateInvitationSavings computes Rupiah savings accurately across 100-1000 guests', () => {
