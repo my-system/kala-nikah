@@ -71,7 +71,6 @@ import {
   THEME_MANIFESTS,
 } from '../../data/themes';
 import {
-  buildGuestInviteUrl,
   buildGuestsCsv,
   buildWhatsAppMessage,
   buildWhatsAppShareUrl,
@@ -87,6 +86,10 @@ import { findGuestForCheckIn, generateGuestQrToken } from '../../utils/qrCheckIn
 import { buildPublicShareUrl } from '../../utils/cloudSync';
 import { normalizeCustomSlug, resolveAutosaveSlug } from '../../utils/syncPolicy';
 import { buildCommitteeReportHtml, computeWeddingAnalytics } from '../../utils/analytics';
+import {
+  formatDisplayInvitationPath,
+  resolveActiveDisplayHost,
+} from '../../utils/brandLinks';
 import { InvitationRenderer } from '../renderer/InvitationRenderer';
 import { BlockEditorForm } from '../blocks/BlockEditorForm';
 import type { AiTarget } from './AiConciergeModal';
@@ -161,7 +164,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   wishes,
   giftConfirmations,
   session,
-  domainMode,
   cloudAuthReady,
   isCloudSignedIn,
   cloudSyncing,
@@ -176,7 +178,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   onDuplicateProject,
   onDeleteProject,
   onSyncProjectsFromCloud,
-  onChangeDomainMode,
   onChangeSlug,
   onUpdateDraft,
   onPublishProject,
@@ -675,7 +676,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   };
 
   const handleCopyGuestLink = async (guest: GuestItem) => {
-    const url = buildGuestInviteUrl(domainMode, project.slug, guest.name);
+    const url = buildPublicShareUrl(project.slug, guest.name);
     try {
       await navigator.clipboard.writeText(url);
     } catch {
@@ -1825,7 +1826,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             </div>
           ) : (
             filteredGuests.map((guest) => {
-              const inviteUrl = buildGuestInviteUrl(domainMode, project.slug, guest.name);
+              const inviteUrl = buildPublicShareUrl(project.slug, guest.name);
               const waMsg = buildWhatsAppMessage(
                 currentDraft.whatsappTemplate,
                 guest.name,
@@ -2036,7 +2037,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   // Reusable Publish & WhatsApp Link Preview Simulator Panel
   const renderPublishPanel = () => {
-    const simulatedHost = domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id';
+    const simulatedHost = resolveActiveDisplayHost();
     const previewUrl = `https://${simulatedHost}/u/${project.slug}`;
     const publicShareUrl = buildPublicShareUrl(project.slug);
     const isLiveSlugLocked = project.status === 'published' || Boolean(project.cloudSyncedAt);
@@ -2289,37 +2290,6 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             <ImageIcon className="h-4 w-4 text-[#E5C882]" aria-hidden="true" />
             <span>Buat &amp; Unduh Poster Save-the-Date</span>
           </button>
-        </div>
-
-        {/* Domain Simulator Toggle */}
-        <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
-          <span className="block text-xs font-semibold text-neutral-900">
-            Mode Domain Pratinjau
-          </span>
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-neutral-100 p-1">
-            <button
-              type="button"
-              onClick={() => onChangeDomainMode('trial')}
-              className={`min-h-[44px] rounded-lg px-2 text-xs font-medium transition-colors ${
-                domainMode === 'trial'
-                  ? 'bg-white text-emerald-950 shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
-              }`}
-            >
-              Trial (preview.kalanikah.id)
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeDomainMode('paid')}
-              className={`min-h-[44px] rounded-lg px-2 text-xs font-medium transition-colors ${
-                domainMode === 'paid'
-                  ? 'bg-white text-emerald-950 shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
-              }`}
-            >
-              Publik (kalanikah.id)
-            </button>
-          </div>
         </div>
 
         {/* WhatsApp Link Preview Simulator (1200x630 Progressive JPEG OG Card) */}
@@ -2679,7 +2649,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
             <div className="mx-auto w-full max-w-[375px] overflow-hidden rounded-[30px] border-[1.5px] border-white/15 bg-[#121413] p-2 shadow-[0_24px_52px_-20px_rgba(12,38,31,0.36)] sm:rounded-[36px] sm:p-2.5">
               <div className="mb-1.5 flex items-center justify-between rounded-t-[22px] bg-[#1C1F1D] px-3.5 py-1.5 text-[11px] text-[#C8CBC7] sm:rounded-t-[26px] sm:px-4">
                 <span className="truncate font-mono">
-                  {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}/u/{project.slug}
+                  {formatDisplayInvitationPath(project.slug)}
                 </span>
                 <span className="shrink-0 font-medium text-[#7AD0A8]">Live</span>
               </div>
@@ -2693,7 +2663,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   data={currentDraft}
                   mode="editor"
                   tier={project.tier}
-                  domainMode={domainMode}
+                  domainMode="paid"
                   slug={project.slug}
                   replayIntroNonce={replayIntroNonce}
                   activeBlockId={activeBlockId}

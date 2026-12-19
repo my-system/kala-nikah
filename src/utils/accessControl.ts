@@ -53,7 +53,7 @@ export const DEFAULT_ACCESS_CONFIG: AccessControlConfig = {
   requireApproval: true,
   gateMessage:
     'Akses penuh Studio KalaNikah saat ini bersifat terbatas. Ajukan permintaan akses agar pemilik dapat mengaktifkan akun Anda.',
-  adminContactWa: '',
+  adminContactWa: '0822-5970-9316',
   updatedBy: null,
   updatedAt: null,
 };

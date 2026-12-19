@@ -29,6 +29,7 @@ import {
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { ShowcaseExportModal } from './ShowcaseExportModal';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { formatDisplayInvitationPath } from '../utils/brandLinks';
 
 interface ShowcaseReelProps {
   onStartOnboarding: (themeId: ThemeId) => void;
@@ -136,7 +137,7 @@ const LiveStagePhone: React.FC<LiveStagePhoneProps> = React.memo(
               <div className="relative z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#141716]/95 px-3 py-1.5 text-[9.5px] text-[#C8CBC7]">
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <Lock className="h-2.5 w-2.5 shrink-0 text-[#DEC087]" aria-hidden="true" />
-                  <span className="truncate font-mono">kalanikah.id/u/{slug}</span>
+                  <span className="truncate font-mono">{formatDisplayInvitationPath(slug)}</span>
                 </span>
                 <span className="shrink-0 font-mono text-[8.5px] tracking-wider text-[#DEC087]/90">
                   LIVE

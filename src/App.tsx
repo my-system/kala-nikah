@@ -1353,8 +1353,9 @@ export default function App() {
           guests={isViewingCloudPublicInvite ? [] : guests}
           wishes={activePreviewWishes}
           initialGuestName={guestParam || 'Bapak Irwan & Keluarga'}
-          domainMode={isViewingCloudPublicInvite ? 'paid' : domainMode}
+          domainMode="paid"
           isCloudPublicMode={isViewingCloudPublicInvite}
+          adminContactWa={accessConfig.adminContactWa}
           onChangeDomainMode={handleDomainModeChange}
           onAddWish={handleAddWish}
           onSubmitGiftConfirmation={handleAddGiftConfirmation}
@@ -1375,6 +1376,7 @@ export default function App() {
         isCloudSignedIn={isCloudSignedIn}
         cloudAuthReady={cloudAuthReady}
         isAdmin={accessDecision.isAdmin}
+        adminContactWa={accessConfig.adminContactWa}
         pendingAccessCount={pendingAccessCount}
         onOpenAdminAccess={() => setAdminModalOpen(true)}
         onGoogleSignIn={handleGoogleSignIn}

@@ -5,6 +5,7 @@ import {
   Eye,
   LogOut,
   Menu,
+  MessageCircle,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -14,6 +15,11 @@ import {
 import type { ThemeId, TierId, UserSession } from '../types/invitation';
 import { ASSET_IMAGES, THEME_LIST, THEME_MANIFESTS } from '../data/themes';
 import { createDefaultInvitationData } from '../data/defaultInvitation';
+import {
+  AGENCY_BRAND,
+  buildAgencyConsultationWaUrl,
+  formatDisplayInvitationPath,
+} from '../utils/brandLinks';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { PendopoGununganEmblem } from './renderer/CinematicStage';
 import { IstanaKacaDomeCrest } from './renderer/IstanaKacaStage';
@@ -26,6 +32,7 @@ interface LandingPageProps {
   isCloudSignedIn?: boolean;
   cloudAuthReady?: boolean;
   isAdmin?: boolean;
+  adminContactWa?: string;
   pendingAccessCount?: number;
   onOpenAdminAccess?: () => void;
   onGoogleSignIn?: () => Promise<UserSession | null> | void;
@@ -118,6 +125,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   isCloudSignedIn = false,
   cloudAuthReady = true,
   isAdmin = false,
+  adminContactWa = '',
   pendingAccessCount = 0,
   onOpenAdminAccess,
   onGoogleSignIn,
@@ -500,7 +508,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {/* Desktop Full Editorial Copy */}
                 <div className="hidden lg:block">
                   <p className="text-[11px] font-semibold tracking-[0.16em] text-[#8E6F3E] uppercase">
-                    kalanikah.id · Studio Undangan Digital Indonesia
+                    <a
+                      href={AGENCY_BRAND.websiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="transition-colors hover:text-[#0C261F]"
+                    >
+                      {AGENCY_BRAND.name}
+                    </a>{' '}
+                    · Studio Undangan Digital Indonesia
                   </p>
 
                   <h1
@@ -852,8 +868,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         {/* Slim Top Browser Bar */}
                         <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#151817] px-3.5 py-1.5 text-[10px] text-[#C8CBC7] sm:px-4 sm:py-2 sm:text-[11px]">
                           <span className="truncate font-mono">
-                            kalanikah.id/u/{(sandboxGroom || 'bagas').toLowerCase()}-
-                            {(sandboxBride || 'nadin').toLowerCase()}
+                            {formatDisplayInvitationPath(
+                              `${sandboxGroom || 'bagas'}-${sandboxBride || 'nadin'}`
+                            )}
                           </span>
                           <span className="shrink-0 font-medium text-[#7AD0A8]">HTTPS</span>
                         </div>
@@ -1325,14 +1342,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <span>Pratinjau</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onStartOnboarding(theme.id)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0C261F] px-4 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-[#143B30] whitespace-nowrap sm:min-h-[44px] sm:rounded-xl sm:bg-[#F4F0E6] sm:text-[#0C261F] sm:hover:bg-[#0C261F] sm:hover:text-[#F7F3EB]"
-                      >
-                        <span>Pakai</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={buildAgencyConsultationWaUrl({
+                            adminContactWa,
+                            themeName: theme.name,
+                            source: 'theme-card',
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Pesan tema ${theme.name} via WhatsApp`}
+                          className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-[#D8D0BE] bg-white px-3 text-xs font-semibold text-[#0C261F] transition-colors hover:border-[#0C261F] hover:bg-[#F5F1E8] whitespace-nowrap sm:min-h-[44px] sm:rounded-xl"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5 text-[#0D3B2E]" aria-hidden="true" />
+                          <span>Pesan</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => onStartOnboarding(theme.id)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0C261F] px-3.5 text-xs font-semibold text-[#F7F3EB] transition-colors hover:bg-[#143B30] whitespace-nowrap sm:min-h-[44px] sm:rounded-xl sm:bg-[#F4F0E6] sm:text-[#0C261F] sm:hover:bg-[#0C261F] sm:hover:text-[#F7F3EB]"
+                        >
+                          <span>Pakai</span>
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -1437,30 +1470,48 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Quiet Editorial Closing Invitation Band */}
         <section className="border-t border-[#E5DEC9] bg-[#EFECE4] py-10 sm:py-16">
           <div className="mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#8E6F3E] uppercase">
+              KalaNikah · by {AGENCY_BRAND.name}
+            </p>
             <h2
-              className="font-editorial text-[26px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915] sm:text-[42px]"
+              className="mt-2 font-editorial text-[26px] font-semibold leading-[1.14] tracking-[-0.02em] text-[#111915] sm:text-[42px]"
               style={{ textWrap: 'balance' }}
             >
-              Mulai undangan impian Anda di{' '}
-              <em className="font-medium italic text-[#0D3B2E]">KalaNikah.</em>
+              Mulai undangan impian Anda bersama{' '}
+              <em className="font-medium italic text-[#0D3B2E]">tim kami.</em>
             </h2>
             <p className="mt-3 hidden max-w-xl text-sm text-[#555A53] sm:block">
-              Susun seluruh 13 tema, AI pencocok warna foto, dan simulator tautan WhatsApp langsung
-              dari studio Anda dalam hitungan menit.
+              Konsultasikan langsung pilihan tema, konsep foto, dan kebutuhan acara Anda lewat
+              WhatsApp bersama tim {AGENCY_BRAND.name}, atau susun draf langsung di studio.
             </p>
             <div className="mt-5 flex w-full flex-col items-center gap-2 sm:mt-6 sm:w-auto sm:flex-row sm:gap-3">
+              <a
+                href={buildAgencyConsultationWaUrl({
+                  adminContactWa,
+                  themeName: THEME_MANIFESTS[sandboxTheme].name,
+                  coupleLabel: `${sandboxGroom.trim() || 'Bagas'} & ${sandboxBride.trim() || 'Nadin'}`,
+                  source: 'landing',
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="landing-whatsapp-consult-cta"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#0C261F] px-7 text-sm font-semibold text-[#F7F3EB] transition-colors hover:bg-[#143B30] sm:w-auto sm:rounded-xl whitespace-nowrap"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0 text-[#DEC087]" aria-hidden="true" />
+                <span>Konsultasi via WhatsApp</span>
+              </a>
               <button
                 type="button"
                 onClick={() => onStartOnboarding(sandboxTheme)}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#0C261F] px-7 text-sm font-semibold text-[#F7F3EB] transition-colors hover:bg-[#143B30] sm:w-auto sm:rounded-xl whitespace-nowrap"
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[#D4CCB8] bg-[#FFFEFB] px-6 text-xs font-semibold text-[#111915] transition-colors hover:bg-white sm:min-h-[48px] sm:w-auto sm:rounded-xl sm:text-sm whitespace-nowrap"
               >
-                <span>Mulai Buat Undangan</span>
+                <span>Buka Studio</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => onOpenGuestDemo(sandboxTheme)}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full px-6 text-xs font-semibold text-[#3F453E] transition-colors hover:text-[#0C261F] sm:min-h-[48px] sm:rounded-xl sm:border sm:border-[#D4CCB8] sm:bg-[#FFFEFB] sm:text-sm sm:text-[#111915] sm:hover:bg-white whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-full px-4 text-xs font-semibold text-[#3F453E] transition-colors hover:text-[#0C261F] sm:min-h-[48px] whitespace-nowrap"
               >
                 Lihat Contoh Tamu
               </button>
@@ -1469,32 +1520,53 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
       </main>
 
-      {/* Quiet Luxury Footer */}
+      {/* Quiet Luxury Footer connected to The Rocket Design */}
       <footer className="border-t border-[#E5DEC9] bg-[#FFFEFB] py-8 sm:py-10">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center text-xs text-[#646961] sm:flex-row sm:px-6 sm:text-left">
-          <div>
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-center text-xs text-[#646961] sm:flex-row sm:px-6 sm:text-left">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
             <span className="font-editorial text-xl font-semibold text-[#0C261F]">KalaNikah</span>
-            <span className="mx-2 hidden text-[#D0C8B6] sm:inline" aria-hidden="true">
+            <span className="text-[#D0C8B6]" aria-hidden="true">
               ·
             </span>
-            <span className="hidden sm:inline">Studio Undangan Pernikahan Digital Indonesia</span>
+            <span>
+              by{' '}
+              <a
+                href={AGENCY_BRAND.websiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#0C261F] underline-offset-4 hover:underline"
+              >
+                {AGENCY_BRAND.name}
+              </a>
+            </span>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5">
-            <button
-              type="button"
-              onClick={() => onStartOnboarding(sandboxTheme)}
-              className="min-h-[40px] transition-colors hover:text-[#0C261F]"
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+            <a
+              href={buildAgencyConsultationWaUrl({ adminContactWa, source: 'footer' })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 font-medium text-[#0C261F] transition-colors hover:text-[#1A5041]"
             >
-              Mulai Buat
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenGuestDemo(sandboxTheme)}
-              className="min-h-[40px] transition-colors hover:text-[#0C261F]"
+              <MessageCircle className="h-3.5 w-3.5 text-[#8E6F3E]" aria-hidden="true" />
+              <span>WhatsApp</span>
+            </a>
+            <a
+              href={AGENCY_BRAND.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[40px] items-center transition-colors hover:text-[#0C261F]"
             >
-              Contoh Tamu
-            </button>
-            <span className="font-medium text-[#8E6F3E]">kalanikah.id</span>
+              {AGENCY_BRAND.instagramHandle}
+            </a>
+            <a
+              href={AGENCY_BRAND.websiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[40px] items-center gap-1 font-medium text-[#8E6F3E] transition-colors hover:text-[#0C261F]"
+            >
+              <span>{AGENCY_BRAND.websiteHost}</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </footer>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Cpu, Languages, RotateCcw, UserRound } from 'lucide-react';
+import { ArrowLeft, Cpu, Languages, MessageCircle, RotateCcw, UserRound } from 'lucide-react';
 import type {
   DomainMode,
   GiftConfirmation,
@@ -10,6 +10,7 @@ import type {
   ThemeId,
 } from '../types/invitation';
 import { THEME_MANIFESTS } from '../data/themes';
+import { buildAgencyConsultationWaUrl } from '../utils/brandLinks';
 import { InvitationRenderer } from './renderer/InvitationRenderer';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -20,6 +21,7 @@ interface GuestPreviewPageProps {
   initialGuestName: string;
   domainMode: DomainMode;
   isCloudPublicMode?: boolean;
+  adminContactWa?: string;
   onChangeDomainMode: (mode: DomainMode) => void;
   onAddWish: (wish: Omit<RsvpWish, 'id' | 'createdAt' | 'hidden'> & { hidden?: boolean }) => void;
   onSubmitGiftConfirmation: (confirmation: Omit<GiftConfirmation, 'id' | 'createdAt'>) => void;
@@ -33,9 +35,8 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
   guests = [],
   wishes,
   initialGuestName,
-  domainMode,
   isCloudPublicMode = false,
-  onChangeDomainMode,
+  adminContactWa = '',
   onAddWish,
   onSubmitGiftConfirmation,
   onBackToStudio,
@@ -159,6 +160,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
             guestTableLabel={matchedGuestInfo.tableLabel}
             guestIsVip={matchedGuestInfo.isVip}
             wishes={wishes}
+            adminContactWa={adminContactWa}
             onSubmitWish={onAddWish}
             onSubmitGiftConfirmation={onSubmitGiftConfirmation}
             onOpenVoucherModal={onOpenVoucherModal}
@@ -227,40 +229,21 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
 
-            <div
-              role="group"
-              aria-label="Pilih mode domain pratinjau"
-              className="flex shrink-0 items-center rounded-xl bg-neutral-100 p-1"
+            <a
+              href={buildAgencyConsultationWaUrl({
+                adminContactWa,
+                themeName: activeTheme.name,
+                source: 'theme-card',
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="guest-preview-whatsapp-btn"
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0C261F] px-3 text-[11px] font-semibold text-[#F7F3EB] transition-colors hover:bg-[#143B30] whitespace-nowrap"
             >
-              <button
-                type="button"
-                aria-pressed={domainMode === 'trial'}
-                title="Mode Trial (preview.kalanikah.id)"
-                onClick={() => onChangeDomainMode('trial')}
-                className={`h-9 rounded-lg px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                  domainMode === 'trial'
-                    ? 'bg-white text-emerald-950 shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                <span className="sm:hidden">Trial</span>
-                <span className="hidden sm:inline">Trial · preview.kalanikah.id</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={domainMode === 'paid'}
-                title="Mode Publik Berbayar (kalanikah.id)"
-                onClick={() => onChangeDomainMode('paid')}
-                className={`h-9 rounded-lg px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                  domainMode === 'paid'
-                    ? 'bg-white text-emerald-950 shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                <span className="sm:hidden">Publik</span>
-                <span className="hidden sm:inline">Publik · kalanikah.id</span>
-              </button>
-            </div>
+              <MessageCircle className="h-3.5 w-3.5 text-[#DEC087]" aria-hidden="true" />
+              <span className="sm:hidden">Pesan</span>
+              <span className="hidden sm:inline">Pesan Tema Ini</span>
+            </a>
           </div>
         </div>
       </header>
@@ -315,7 +298,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
           data={activeData}
           mode="guest"
           tier={project.tier}
-          domainMode={domainMode}
+          domainMode="paid"
           slug={project.slug}
           language={guestLanguage}
           replayIntroNonce={replayIntroNonce}
@@ -323,6 +306,7 @@ export const GuestPreviewPage: React.FC<GuestPreviewPageProps> = ({
           guestTableLabel={matchedGuestInfo.tableLabel}
           guestIsVip={matchedGuestInfo.isVip}
           wishes={wishes}
+          adminContactWa={adminContactWa}
           onSubmitWish={onAddWish}
           onSubmitGiftConfirmation={onSubmitGiftConfirmation}
           onOpenVoucherModal={onOpenVoucherModal}

@@ -42,6 +42,7 @@ import type {
 } from '../../types/invitation';
 import { formatSessionChoiceLabel, getGuestCopy } from '../../utils/i18n';
 import { THEME_MANIFESTS } from '../../data/themes';
+import { AGENCY_BRAND, buildAgencyConsultationWaUrl } from '../../utils/brandLinks';
 import {
   buildGoogleCalendarUrl,
   buildIcsContent,
@@ -158,6 +159,7 @@ export interface InvitationRendererProps {
   guestIsVip?: boolean;
   language?: InvitationLanguage;
   domainMode?: DomainMode;
+  adminContactWa?: string;
   activeBlockId?: BlockType | null;
   onSelectBlock?: (blockId: BlockType) => void;
   wishes?: RsvpWish[];
@@ -184,18 +186,16 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
   data,
   mode,
   slug = 'bagas-nadin',
-  tier = 'trial',
   guestName = 'Bapak/Ibu Tamu Undangan',
   guestTableLabel,
   guestIsVip = false,
   language,
-  domainMode = 'paid',
+  adminContactWa = '',
   activeBlockId = null,
   onSelectBlock,
   wishes = [],
   onSubmitWish,
   onSubmitGiftConfirmation,
-  onOpenVoucherModal,
   scrollContainerRef,
   replayIntroNonce = 0,
   stagger = true,
@@ -3448,7 +3448,12 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
     }
   };
 
-  const showViralCreditBadge = domainMode === 'trial' || tier === 'trial';
+  const showViralCreditBadge = isGuestMode;
+  const guestFooterWaUrl = buildAgencyConsultationWaUrl({
+    adminContactWa,
+    themeName: theme.name,
+    source: 'guest-footer',
+  });
   const isGateOpenProfile = theme.motionProfile === 'gate-open';
   const gateExitDuration = isEcoMode ? 0.25 : 0.85;
   const calmExitDuration = isEcoMode ? 0.25 : 0.75;
@@ -3887,27 +3892,20 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
                 >
                   {showViralCreditBadge && (
                     <div>
-                      {onOpenVoucherModal ? (
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => onOpenVoucherModal(data.themeId)}
-                          className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442] shadow-sm transition-colors hover:border-[#7A1A22] hover:text-[#4A141A]"
-                        >
-                          <span className="font-semibold text-[#4A141A]">
-                            Dibuat dengan KalaNikah
-                          </span>
-                          <span className="mt-0.5 text-[10px] text-[#7A1A22]">
-                            {domainMode === 'trial'
-                              ? 'preview.kalanikah.id · Buat undangan serupa'
-                              : 'Suka tema ini? Buat undangan serupa di KalaNikah'}
-                          </span>
-                        </motion.button>
-                      ) : (
-                        <div className="rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442]">
-                          Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}
-                        </div>
-                      )}
+                      <a
+                        href={guestFooterWaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="guest-footer-agency-cta"
+                        className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[#C89B46]/50 bg-[#FFFBF4]/92 backdrop-blur-[2px] px-4 py-2.5 text-[11px] text-[#764442] shadow-sm transition-colors hover:border-[#7A1A22] hover:text-[#4A141A]"
+                      >
+                        <span className="font-semibold text-[#4A141A]">
+                          KalaNikah · by {AGENCY_BRAND.name}
+                        </span>
+                        <span className="mt-0.5 text-[10px] text-[#7A1A22]">
+                          Ingin undangan seperti ini? Pesan via WhatsApp →
+                        </span>
+                      </a>
                     </div>
                   )}
                 </MinangClosingScene>
@@ -3925,27 +3923,20 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               >
                 {showViralCreditBadge && (
                   <div>
-                    {onOpenVoucherModal ? (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => onOpenVoucherModal(data.themeId)}
-                        className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[#E8CB88]/50 bg-[color-mix(in_oklch,var(--inv-surface)_88%,transparent)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] shadow-sm backdrop-blur-sm transition-colors hover:border-[#F6E2AC] hover:text-[var(--inv-ink)]"
-                      >
-                        <span className="font-semibold text-[var(--inv-ink)]">
-                          Dibuat dengan KalaNikah
-                        </span>
-                        <span className="mt-0.5 text-[10px] text-[#F2D898]">
-                          {domainMode === 'trial'
-                            ? 'preview.kalanikah.id · Buat undangan serupa'
-                            : 'Suka tema ini? Buat undangan serupa di KalaNikah'}
-                        </span>
-                      </motion.button>
-                    ) : (
-                      <div className="rounded-xl border border-[#E8CB88]/45 bg-[color-mix(in_oklch,var(--inv-surface)_88%,transparent)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
-                        Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}
-                      </div>
-                    )}
+                    <a
+                      href={guestFooterWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="guest-footer-agency-cta"
+                      className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[#E8CB88]/50 bg-[color-mix(in_oklch,var(--inv-surface)_88%,transparent)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] shadow-sm backdrop-blur-sm transition-colors hover:border-[#F6E2AC] hover:text-[var(--inv-ink)]"
+                    >
+                      <span className="font-semibold text-[var(--inv-ink)]">
+                        KalaNikah · by {AGENCY_BRAND.name}
+                      </span>
+                      <span className="mt-0.5 text-[10px] text-[#F2D898]">
+                        Ingin undangan seperti ini? Pesan via WhatsApp →
+                      </span>
+                    </a>
                   </div>
                 )}
               </IstanaKacaClosingStage>
@@ -3960,27 +3951,20 @@ export const InvitationRenderer: React.FC<InvitationRendererProps> = ({
               >
                 {showViralCreditBadge && (
                   <div className="mt-5">
-                    {onOpenVoucherModal ? (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => onOpenVoucherModal(data.themeId)}
-                        className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] transition-colors hover:border-[var(--inv-accent)] hover:text-[var(--inv-ink)]"
-                      >
-                        <span className="font-semibold text-[var(--inv-ink)]">
-                          Dibuat dengan KalaNikah
-                        </span>
-                        <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
-                          {domainMode === 'trial'
-                            ? 'preview.kalanikah.id · Buat undangan serupa'
-                            : 'Suka tema ini? Buat undangan serupa di KalaNikah'}
-                        </span>
-                      </motion.button>
-                    ) : (
-                      <div className="rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)]">
-                        Dibuat dengan KalaNikah · {domainMode === 'trial' ? 'preview.kalanikah.id' : 'kalanikah.id'}
-                      </div>
-                    )}
+                    <a
+                      href={guestFooterWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="guest-footer-agency-cta"
+                      className="inline-flex min-h-[44px] w-full flex-col items-center justify-center rounded-xl border border-[var(--inv-border)] bg-[var(--inv-canvas)] px-4 py-2.5 text-[11px] text-[var(--inv-ink-muted)] transition-colors hover:border-[var(--inv-accent)] hover:text-[var(--inv-ink)]"
+                    >
+                      <span className="font-semibold text-[var(--inv-ink)]">
+                        KalaNikah · by {AGENCY_BRAND.name}
+                      </span>
+                      <span className="mt-0.5 text-[10px] text-[var(--inv-accent)]">
+                        Ingin undangan seperti ini? Pesan via WhatsApp →
+                      </span>
+                    </a>
                   </div>
                 )}
               </ThemeClosingStage>
